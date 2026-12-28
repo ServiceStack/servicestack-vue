@@ -91,6 +91,19 @@ export function getFormatters() {
     return Formatters
 }
 
+/** Encode text values for use in HTML, other values are returned as-is */
+function encText(value:any) {
+    return typeof value == 'string' ? enc(value) : value
+}
+
+/** Remove URLs that would run a script when opened */
+function safeUrl<T extends string|undefined>(url:T): T|string {
+    // Browsers ignore whitespace and control characters in a URL's scheme
+    return typeof url == 'string' && /^(javascript|vbscript):/i.test(url.replace(/[\u0000-\u0020\u007f-\u009f]/g,''))
+        ? ''
+        : url
+}
+
 function fmtAttrs(s:string, attrs?:any) {
     return attrs ? htmlTag('span', s, attrs) : s
 }
@@ -108,12 +121,12 @@ export function bytes(val:number, attrs?:any) {
 
 /** Format URL as <a> link */
 export function link(href:string, opt?:{cls?:string,target?:string,rel?:string}) {
-    return htmlTag('a', href, linkAttrs({ ...opt, href }))
+    return htmlTag('a', encText(href), linkAttrs({ ...opt, href:safeUrl(href) }))
 }
 
 /** Format Phone Number as <a> tel: link */
 export function linkTel(tel:string, opt?:{cls?:string,target?:string,rel?:string}) {
-    return htmlTag('a', tel, linkAttrs({...opt, href:`tel:${tel}` }))
+    return htmlTag('a', encText(tel), linkAttrs({...opt, href:`tel:${tel}` }))
 }
 
 /** Format email as <a> mailto: link */
@@ -124,7 +137,7 @@ export function linkMailTo(email:string, opt?:{subject?:string,body?:string,cls?
     let args:{[k:string]:string} = {}
     if (subject) args.subject = subject
     if (body) args.body = body
-    return htmlTag('a', email, linkAttrs({...attrs, href:`mailto:${appendQueryString(email,args)}` }))
+    return htmlTag('a', encText(email), linkAttrs({...attrs, href:`mailto:${appendQueryString(email,args)}` }))
 }
 
 /** Format Image URL as an Icon */
@@ -147,8 +160,8 @@ export function attachment(url:string,attrs?:any) {
     const src = toAppUrl(imgSrc!)
     let iconClass = attrs && (attrs['icon-class'] || attrs['iconClass'])
     let img = htmlTag('img', undefined, Object.assign({ 'class': 'w-6 h-6', src, onerror:"iconOnError(this,'att')" }, iconClass ? { 'class': iconClass } : null))
-    let span = `<span class="pl-1">${fileName}</span>`
-    return htmlTag('a', img + span, Object.assign({ 'class':'flex', href:toAppUrl(url), title:url }, attrs ? omit(attrs,['icon-class','iconClass']) : null))
+    let span = `<span class="pl-1">${encText(fileName)}</span>`
+    return htmlTag('a', img + span, Object.assign({ 'class':'flex', href:safeUrl(toAppUrl(url)), title:url }, attrs ? omit(attrs,['icon-class','iconClass']) : null))
 }
 
 /** Format as empty string */
@@ -161,7 +174,7 @@ export function time(o:any, attrs?:any) {
         : isDate(o)
             ? toDate(o)
             : null
-    return fmtAttrs(date ? timeFmt12(date) : o, attrs)
+    return fmtAttrs(date ? timeFmt12(date) : encText(o), attrs)
 }
 
 /** Format as Date */
@@ -174,7 +187,7 @@ function formatDate(d:Date|string|number, attrs?:any) {
             : d
     if (!isDate(date)) {
         console.warn(`${date} is not a Date value`)
-        return d == null ? '' : `${d}`
+        return enc(`${d}`)
     }
     let f = defaultFormats.date
         ? formatter(defaultFormats.date)
@@ -184,7 +197,7 @@ function formatDate(d:Date|string|number, attrs?:any) {
 
 /** Format as Number */
 function formatNumber(n:number, attrs?:any) {
-    if (typeof n != 'number') return n
+    if (typeof n != 'number') return encText(n)
     let f = defaultFormats.number
         ? formatter(defaultFormats.number)
         : null
@@ -226,7 +239,7 @@ export function humanifyNumber(n:number) {
     return n.toLocaleString()
 }
 
-/** Format an API Response value */
+/** Format an API Response value as HTML, text is encoded unless it's formatted with a custom formatter */
 export function apiValueFmt(o:any, format?:FormatInfo|null, attrs?:any) {
     let ret = apiValue(o)
     let fn = format ? formatter(format) : null
@@ -246,12 +259,12 @@ export function apiValueFmt(o:any, format?:FormatInfo|null, attrs?:any) {
             ? formatDate(ret,attrs)
             : typeof ret == 'number' 
                 ? formatNumber(ret,attrs)
-                : ret
+                : encText(ret)
         : null)
     return fmt == null ? '' : fmt
 }
 
-/** Format any value or object graph */
+/** Format any value or object graph as HTML */
 export function formatValue(value:any, format?:FormatInfo|null, attrs?:any) {
     return isPrimitive(value) 
         ? apiValueFmt(value, format, attrs)
@@ -299,7 +312,7 @@ export function relativeTimeFromDate(d:Date, from?:Date) {
 
 /** Format Enum Flags into expanded enum strings */
 export function enumFlags(value:number, options:any) {
-    return expandEnumFlags(value, options).join(', ')
+    return enc(expandEnumFlags(value, options).join(', '))
 }
 
 export function formatter(format:FormatInfo) {
@@ -407,7 +420,7 @@ export function formatObject(val:any, format?:FormatInfo|null, attrs?:any) {
     let obj = val
     if (Array.isArray(val)) {
         if (isPrimitive(val[0])) {
-            return obj.join(',')
+            return enc(obj.join(','))
         }
         if (val[0] != null) obj = val[0]
     }
@@ -419,7 +432,7 @@ export function formatObject(val:any, format?:FormatInfo|null, attrs?:any) {
     for (let i=0; i<Math.min(defaultFormats.maxNestedFields!,keys.length); i++) {
         let k = keys[i]!
         let val = `${scrub(obj[k])}`
-        sb.push(`<b class="font-medium">${k}</b>: ${enc(truncate(scrubStr(val),defaultFormats.maxNestedFieldLength!))}`)
+        sb.push(`<b class="font-medium">${enc(k)}</b>: ${enc(truncate(scrubStr(val),defaultFormats.maxNestedFieldLength!))}`)
     }
     if (keys.length > 2) sb.push('...')
     return htmlTag('span', '{ ' + sb.join(', ') + ' }', Object.assign({ title:enc(displayObj(val)) }, attrs))

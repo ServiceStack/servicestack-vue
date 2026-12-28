@@ -120,7 +120,7 @@ export function htmlTag(tag:string,child?:string,attrs?:any) {
 
 /** Convert object dictionary into encoded HTML attributes */
 export function htmlAttrs(attrs:any) {
-    return Object.keys(attrs).reduce((acc,k) => `${acc} ${k}="${enc(attrs[k])}"`, '')
+    return Object.keys(attrs).reduce((acc,k) => `${acc} ${k}="${enc(`${attrs[k]}`)}"`, '')
 }
 
 /** Convert HTML Anchor attributes into encoded HTML attributes */

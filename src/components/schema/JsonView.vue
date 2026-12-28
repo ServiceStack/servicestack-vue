@@ -156,6 +156,8 @@ const JsonView = {
             // leaves an ISO string alone unless told it's a date, and a timestamp that carries
             // a real time of day shouldn't lose it to a date-only format
             scalar: computed(() => {
+                // formatValue() returns HTML, but this is displayed as text
+                if (str.value != null && !isDateish(str.value) && !str.value.startsWith('/Date(')) return str.value.trim()
                 if (!(str.value != null && isDateish(str.value))) return formatValue(props.value)
                 const day = formatValue(str.value, Formats.date)
                 if (!/[T ]\d{2}:\d{2}/.test(str.value) || /[T ]00:00(:00(\.0+)?)?Z?$/.test(str.value))
