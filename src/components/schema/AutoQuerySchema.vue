@@ -1,8 +1,17 @@
 <template>
-<div>
+<div v-if="!Auto">
+    <ErrorSummary v-if="loadError" :status="loadError" />
+    <AutoQuerySchema v-else-if="loadedSchema" :key="loadedKey" v-bind="$props" :schema="loadedSchema">
+        <template v-for="name in columnSlots" :key="name" #[name]="row"><slot :name="name" v-bind="row"></slot></template>
+    </AutoQuerySchema>
+    <Loading v-else>Loading...</Loading>
+</div>
+<div v-else>
     <SchemaResults ref="results" :schema="Auto" :query="query" @update:query="onQuery"
-                   :take="take" :selectable="canOpenRow"
+                   :take="take" :selectable="canOpenRow" :prefs-key="prefsKey"
+                   :column-order="selectedColumns" :visible-from="visibleFrom" :header-titles="headerTitles"
                    @row-selected="rowSelected" @loaded="rows = $event.results">
+        <template v-for="name in columnSlots" :key="name" #[name]="row"><slot :name="name" v-bind="row"></slot></template>
         <template #toolbar>
             <PrimaryButton v-if="canCreate" @click="openCreate">{{ Auto.create.ui?.submitLabel || 'New' }}</PrimaryButton>
         </template>
@@ -45,8 +54,16 @@
  * AutoQuerySchema - renders an AutoQuery Schema as a working CRUD UI: results grid with
  * column filters and sorting, paging, query preferences, and Create/Edit/Delete forms.
  *
+ *     <AutoQuerySchema type="Booking" selected-columns="id,name,cost" :visible-from="{ cost:'sm' }" />
  *     <AutoQuerySchema :auth="auth" :schema="schema" />
  *     <AutoQuerySchema :auth="auth">{ "name":"Booking", "model":{...}, "query":{...} }</AutoQuerySchema>
+ *
+ * `type` loads the schema of a Data Model, which only includes the APIs the current user can access.
+ * If it has several APIs of the same kind, name the ones to use with `apis` instead, giving each
+ * grid its own `id`: <AutoQuerySchema id="MyLoans" apis="QueryMyLoans,CreateLoan" />
+ *
+ * Columns can be customized with a slot of the same name, <template #cost="{ cost }">, and their
+ * header with <template #cost-header>.
  *
  * The body form takes the schema as pasted JSON, so a server-rendered page can drop its
  * placeholder straight in: <AutoQuerySchema :auth="auth">${Schema}</AutoQuerySchema>. Use it when
@@ -78,7 +95,7 @@
  * Notes
  *   - Passing `auth` signs that session into useAuth(), which is app-wide state, so every
  *     component using canAccess() sees it. Pass null when signed out.
- *   - The schema is read once on mount. To switch models, re-mount with a different :key.
+ *   - `schema` is read once on mount. To switch models, re-mount with a different :key.
  *   - Query preferences persist to localStorage under `auto:prefs:{Model}`.
  */
 
@@ -88,6 +105,7 @@ import { Sole } from "../../use/config"
 import { JsonServiceClient, mapGet } from "@servicestack/client"
 import SchemaResults, { resolvePath } from "./SchemaResults.vue"
 import SchemaInput from "./SchemaInput.vue"
+import { loadAutoSchema } from "./useSchemas"
 import { defaultFieldClass, isWideSchemaField } from '../css'
 
 // Params the grid owns; everything else in the query string is an AutoQuery filter
@@ -105,16 +123,9 @@ const subtitle = schema => schema?.description !== schema?.title ? schema?.descr
 // The schema's auth block uses the same names as MetadataOperationType, so useAuth().canAccess() reads it as-is
 const toOp = schema => schema ? { request: { name: schema.title }, ...(schema.auth || {}) } : null
 
-const isEmpty = (value, prop = null) => {
-    if (value === undefined || value === null || value === '') return true
-    if (Array.isArray(value) && value.length === 0) return true
-    const isNumberProp = prop?.type === 'integer' || prop?.type === 'number'
-    if (isNumberProp || typeof value === 'number') {
-        const num = Number(value)
-        if (Number.isFinite(num) && num === 0) return true
-    }
-    return false
-}
+// 0 and false are values
+const isEmpty = value => value === undefined || value === null || value === ''
+    || (Array.isArray(value) && value.length === 0)
 
 /**
  * Did the user change this field? Compares values as the input showed them, and calls
@@ -155,11 +166,11 @@ function buildRequest(schema, data, formEl, { original = null, primaryKey = null
         const was = isPatch ? mapGet(original, name) : undefined
         const prop = schema.properties[name]
 
-        if (!isEmpty(value, prop)) {
+        if (!isEmpty(value)) {
             // the primary key identifies the row, so it goes even when it hasn't changed
             const send = !isPatch || name === primaryKey || isDirty(value, was, prop)
             if (send) body[name] = value
-        } else if (isPatch && !isEmpty(was, prop)) {
+        } else if (isPatch && !isEmpty(was)) {
             reset.push(name)
         }
     }
@@ -287,6 +298,18 @@ const AutoQuerySchema = {
     name: 'AutoQuerySchema',
     components: { SchemaInput, SchemaResults },
     props: {
+        /** the Data Model to load the AutoQuery Schema of, when not using `schema` */
+        type: { type: String, default: null },
+        /** the names of the APIs to use, for a Data Model that has several of the same kind */
+        apis: { type: [String, Array], default: null },
+        /** identifies this grid's saved preferences, for when several use the same Data Model */
+        id: { type: String, default: null },
+        /** the columns to show, in order, e.g. "id,name" or ['id','name'] */
+        selectedColumns: { type: [String, Array], default: null },
+        /** the smallest screen to show a column on, e.g. { cost:'sm' } or { notes:'never' } */
+        visibleFrom: { type: Object, default: null },
+        /** replaces the titles of columns, e.g. { roomNumber:'Room No' } */
+        headerTitles: { type: Object, default: null },
         /** the AutoQuery Schema to render. Optional - falls back to parsing the component's body */
         schema: { type: Object, default: null },
         /** the current session, as an AuthenticateResponse. null when signed out */
@@ -318,6 +341,31 @@ const AutoQuerySchema = {
     },
     setup(props) {
         const slots = useSlots()
+        const columnSlots = Object.keys(slots).filter(x => x !== 'default')
+
+        // Load the schema, then render it with another instance that has it from the start
+        if (!props.schema && (props.type || props.apis?.length)) {
+            const loadedSchema = ref(null)
+            const loadedKey = ref(0)
+            const loadError = ref(null)
+            const { user } = useAuth()
+            const loadKey = () => JSON.stringify([props.type, props.apis, user.value?.userId, user.value?.roles, user.value?.permissions])
+            watch(loadKey, async (key) => {
+                try {
+                    const loaded = await loadAutoSchema(props.type, props.apis)
+                    if (key !== loadKey()) return
+                    loadError.value = null
+                    loadedSchema.value = loaded
+                    loadedKey.value++
+                } catch (e) {
+                    if (key !== loadKey()) return
+                    loadedSchema.value = null
+                    loadError.value = e
+                }
+            }, { immediate: true })
+            return { Auto: null, loadedSchema, loadedKey, loadError, columnSlots }
+        }
+
         const Auto = props.schema ?? JSON.parse(slotText(slots) || '{}')
         const TAKE = props.take
 
@@ -354,7 +402,9 @@ const AutoQuerySchema = {
         const canOpenRow = computed(() => !!Auto.update)
         const canSubmit = computed(() => form.value?.key === 'create' ? canCreate.value : canUpdate.value)
 
-        const formProps = computed(() => propsOf(form.value?.schema))
+        // the primary key identifies the row being edited, so can't be changed
+        const formProps = computed(() => propsOf(form.value?.schema).map(f =>
+            form.value.key === 'update' && f.name === pk ? { ...f, prop: { ...f.prop, readOnly: true } } : f))
         const regularSpanClass = computed(() =>
             props.fieldClass
             || defaultFieldClass)
@@ -487,7 +537,7 @@ const AutoQuerySchema = {
         onMounted(syncForm)
 
         return {
-            Auto, results, rows, loading, form, boundFields, formProps,
+            Auto, columnSlots, prefsKey: props.id ? `auto:prefs:${props.id}` : null, results, rows, loading, form, boundFields, formProps,
             query, onQuery, take: TAKE,
             canCreate, canUpdate, canDelete, canOpenRow, canSubmit,
             formSubtitle: computed(() => subtitle(form.value?.schema)),

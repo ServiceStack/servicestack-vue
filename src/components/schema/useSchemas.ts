@@ -18,6 +18,8 @@
  */
 
 import { reactive } from "vue"
+import { mapGet } from "@servicestack/client"
+import { asStrings } from "../../use/utils"
 
 /**
  * The schema describing the rows a Model's Query API returns. IQueryDb<From,Into> projects
@@ -62,4 +64,55 @@ export function useSchemas() {
         loadModel: name => load(cache.models, name, `/auto/${name}.json`),
         loadApi: request => load(cache.apis, request, `/schema/${request}.json`),
     }
+}
+
+const ACTION_OF = { Query: 'query', Create: 'create', Update: 'update', Patch: 'update', Delete: 'delete', Save: 'save' }
+
+const namesOf = names => asStrings(names).map(x => x.trim()).filter(x => x)
+
+async function fetchSchema(url) {
+    const res = await fetch(url, { headers: { Accept: 'application/json' } })
+    const json = await res.json().catch(() => null)
+    if (!res.ok || !json) throw mapGet(json ?? {}, 'responseStatus') || { message: `${res.status} ${res.statusText}`, errors: [] }
+    return json
+}
+
+/**
+ * The /auto/{Model}.json envelope for a Data Model. Naming its `apis` uses those instead of the first
+ * API of each kind, for when a Model has several, e.g. QueryMyLoans and QueryAllLoans.
+ * Isn't cached as it only contains what the current user can access.
+ */
+export async function loadAutoSchema(type, apis) {
+    const names = namesOf(apis)
+    const auto = await fetchSchema(`/auto/${type || names[0]}.json`)
+    if (!names.length) return auto
+
+    const to = { ...auto }
+    for (const action of Object.values(ACTION_OF)) delete to[action]
+    for (const api of await Promise.all(names.map(name => fetchSchema(`/schema/${name}.json`)))) {
+        const action = ACTION_OF[api.operation]
+        if (!action) throw { message: `${api.request ?? api.title} is not an AutoQuery API`, errors: [] }
+        to[action] = api
+    }
+    return to
+}
+
+/** The names a schema uses for these columns, which can be in any case, e.g. roomType -> RoomType */
+export function schemaColumns(columns, properties) {
+    const names = Object.keys(properties ?? {})
+    return namesOf(columns).map(column => {
+        const name = names.find(x => x.toLowerCase() === column.toLowerCase())
+        if (!name) console.warn(`Column '${column}' does not exist, expected: ${names.join(', ')}`)
+        return name
+    }).filter(x => x)
+}
+
+const breakpoints = {
+    xs: 'xs:table-cell', sm: 'sm:table-cell', md: 'md:table-cell',
+    lg: 'lg:table-cell', xl: 'xl:table-cell', '2xl': '2xl:table-cell', never: '',
+}
+/** Hides a column on screens smaller than its breakpoint, as DataGrid's visibleFrom does */
+export function visibleFromClass(visibleFrom, column) {
+    const breakpoint = visibleFrom && mapGet(visibleFrom, column)
+    return breakpoint ? `hidden ${breakpoints[breakpoint] ?? ''}` : ''
 }

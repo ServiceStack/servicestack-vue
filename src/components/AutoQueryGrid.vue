@@ -176,7 +176,7 @@
 import type { JsonServiceClient } from '@servicestack/client'
 import type { ApiPrefs, ApiResponse, Column, ColumnSettings, MetadataPropertyType, GridAllowOptions, GridShowOptions } from '@/types'
 import type { AutoQueryGridProps, AutoQueryGridEmits } from '@/components/types'
-import { computed, inject, nextTick, onMounted, ref, shallowRef, markRaw, useSlots, getCurrentInstance, type Slots } from 'vue'
+import { computed, inject, nextTick, onMounted, ref, shallowRef, markRaw, useSlots, watch, getCurrentInstance, type Slots } from 'vue'
 import { ApiResult, appendQueryString, combinePaths, delaySet, leftPart, mapGet, queryString, rightPart } from '@servicestack/client'
 import { Apis, createDto, isComplexProp } from '@/use/metadata'
 import { a, grid } from './css'
@@ -696,9 +696,16 @@ function reset() {
     }
 }
 
-onMounted(async () => {
+// Load results on mount, or when the Query API is first available if AppMetadata wasn't loaded yet
+let hasLoaded = false
+async function load() {
+    if (hasLoaded) return
     reset()
+    if (!apis.value.AnyQuery) return
+    hasLoaded = true
     await nextTick()
     await update()
-})
+}
+onMounted(load)
+watch(() => !!apis.value.AnyQuery, load)
 </script>

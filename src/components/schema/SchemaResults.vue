@@ -1,6 +1,6 @@
 <template>
 <div>
-    <div class="flex items-center gap-3 mb-3 min-h-9">
+    <div class="flex flex-wrap items-center gap-3 mb-3 min-h-9">
         <button type="button" @click="showPrefs = true" title="Query Preferences"
                 class="rounded-md p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200
                        hover:bg-gray-100 dark:hover:bg-gray-800">
@@ -67,9 +67,10 @@
 
     <ErrorSummary v-if="listError" :status="listError" class="mb-4" />
 
-    <SchemaGrid :items="rows" :schema="rowSchema" :selected-columns="columns" :header-titles="headerTitles"
+    <SchemaGrid :items="rows" :schema="rowSchema" :selected-columns="columns" :header-titles="titles" :visible-from="visibleFrom"
                 :is-selected="selectable ? isSelected : undefined"
                 @row-selected="$emit('rowSelected', $event)" @header-selected="onHeaderSelected">
+        <template v-for="name in columnSlots" :key="name" #[name]="row"><slot :name="name" v-bind="row"></slot></template>
         <template #header="{ column, label }">
             <div class="flex items-center justify-between gap-1"
                  :class="canFilter(column) ? 'cursor-pointer hover:text-gray-900 dark:hover:text-gray-50' : ''">
@@ -152,7 +153,7 @@ import { ref, computed, watch, onMounted } from "vue"
 import { Sole } from "../../use/config"
 import { mapGet } from "@servicestack/client"
 import SchemaGrid from "./SchemaGrid.vue"
-import { rowSchema as rowSchemaOf } from "./useSchemas"
+import { rowSchema as rowSchemaOf, schemaColumns } from "./useSchemas"
 
 // $id is the URL to call. ServiceStack's pre-defined routes carry no placeholders, but a
 // hand-written schema may, so {Id} is still filled from the data and kept out of the body.
@@ -177,14 +178,19 @@ const SchemaResults = {
         /** where preferences persist. Two views of one Model can keep their own columns */
         prefsKey: { type: String, default: null },
         /** the columns to offer, in order. Defaults to the Model's own property order */
-        columnOrder: { type: Array, default: null },
+        columnOrder: { type: [String, Array], default: null },
+        /** the smallest screen to show a column on, e.g. { cost:'sm' } */
+        visibleFrom: { type: Object, default: null },
+        /** replaces the titles of columns, e.g. { roomNumber:'Room No' } */
+        headerTitles: { type: Object, default: null },
         /** makes rows clickable, as DataGrid's isSelected does */
         selectable: { type: Boolean, default: false },
         /** AutoQuery filter conventions. Defaults to the library-wide conventions on Sole */
         filterDefinitions: { type: Array, default: null },
     },
     emits: ['update:query', 'rowSelected', 'loaded'],
-    setup(props, { emit, expose }) {
+    setup(props, { emit, expose, slots }) {
+        const columnSlots = Object.keys(slots).filter(x => x !== 'default' && x !== 'toolbar')
         const rows = ref([])
         const total = ref(0)
         const listError = ref(null)
@@ -238,7 +244,7 @@ const SchemaResults = {
         // shown above the grid so an active filter is never hidden in a popup
         const activeFilters = computed(() => Object.entries(filters.value).map(([key, value]) => {
             const { column, op } = describe(key)
-            return { key, value, op, label: modelProps.value[column]?.title || column }
+            return { key, value, op, label: titleOf(column) }
         }))
 
         const filterCount = name => Object.keys(filters.value)
@@ -305,7 +311,9 @@ const SchemaResults = {
         // --- columns & preferences -----------------------------------------
 
         const prefsKey = computed(() => props.prefsKey || `auto:prefs:${props.schema?.name}`)
-        const allNames = computed(() => props.columnOrder ?? Object.keys(modelProps.value))
+        const allNames = computed(() => props.columnOrder?.length
+            ? schemaColumns(props.columnOrder, modelProps.value)
+            : Object.keys(modelProps.value))
         const allColumns = computed(() => allNames.value.map(name => ({ name })))
         const prefs = ref(loadPrefs())
 
@@ -328,8 +336,9 @@ const SchemaResults = {
             const selected = prefs.value.selectedColumns
             return selected?.length ? allNames.value.filter(c => selected.includes(c)) : allNames.value
         })
-        const headerTitles = computed(() => Object.fromEntries(
-            Object.entries(modelProps.value).map(([name, p]) => [name, p.title || name])))
+        const titleOf = name => mapGet(props.headerTitles ?? {}, name) || modelProps.value[name]?.title || name
+        const titles = computed(() => Object.fromEntries(
+            Object.keys(modelProps.value).map(name => [name, titleOf(name)])))
 
         // --- paging ---------------------------------------------------------
 
@@ -379,7 +388,7 @@ const SchemaResults = {
         return {
             rowSchema: modelSchema,
             rows, total, skip, take, listError, showFilters, showPrefs, prefs,
-            columns, allColumns, headerTitles, conventions, activeFilters,
+            columns, allColumns, columnSlots, titles, conventions, activeFilters,
             canFilter, filterCount, sortOf,
             from: computed(() => total.value ? skip.value + 1 : 0),
             to: computed(() => Math.min(skip.value + rows.value.length, total.value)),

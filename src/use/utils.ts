@@ -7,8 +7,13 @@ import { assetsPathResolver } from "./config"
 import { Sole } from "./config"
 
 /** Format Date into required input[type=date] format */
+// Dates without a timezone are displayed as they are. Converting them to UTC would change them, and change them
+// again each time the input is updated
+const unzonedDate = (value:any) => typeof value == 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value)
+
 export function dateInputFormat(value:Date|string|Object) {
     if (value == null || typeof value == 'object') return ''
+    if (unzonedDate(value)) return (value as string).substring(0,10)
     const d = toDate(value)
     if (d == null || d.toString() == 'Invalid Date') return ''
     return d.toISOString().substring(0,10) ?? ''
@@ -16,6 +21,7 @@ export function dateInputFormat(value:Date|string|Object) {
 
 export function dateTimeInputFormat(value:Date|string|Object) {
     if (value == null || typeof value == 'object') return ''
+    if (unzonedDate(value)) return (value as string).substring(0,19)
     const d = toDate(value)
     if (d == null || d.toString() == 'Invalid Date') return ''
     return d.toISOString().substring(0,19) ?? ''

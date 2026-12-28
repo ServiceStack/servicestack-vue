@@ -532,6 +532,19 @@ export type EnsureAccessDialogEmits = EmitsDone
 export type JsonSchema = Record<string, any>
 
 export interface AutoQuerySchemaProps {
+  /** the Data Model to load the AutoQuery Schema of, when not using `schema` */
+  type?: string
+  /** the names of the APIs to use, for a Data Model that has several of the same kind */
+  apis?: string|string[]
+  /** identifies this grid's saved preferences, for when several use the same Data Model */
+  id?: string
+  /** the columns to show, in order, e.g. "id,name" or ['id','name'] */
+  selectedColumns?: string|string[]
+  /** the smallest screen to show a column on, e.g. { cost:'sm' } or { notes:'never' } */
+  visibleFrom?: {[name:string]:Breakpoint|"never"}
+  /** replaces the titles of columns, e.g. { roomNumber:'Room No' } */
+  headerTitles?: {[name:string]:string}
+  /** an /auto/{Model}.json document that's already been loaded */
   schema?: JsonSchema|null
   auth?: AuthenticateResponse|null
   client?: any

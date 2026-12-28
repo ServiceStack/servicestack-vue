@@ -8,9 +8,10 @@
             <thead class="bg-gray-50 dark:bg-gray-800">
                 <tr>
                     <td v-for="column in visibleColumns" :key="column"
-                        class="px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-500 dark:text-gray-400"
+                        :class="[cellClass(column), 'px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-500 dark:text-gray-400']"
                         @click="$emit('headerSelected', column, $event)">
-                        <slot name="header" :column="column" :label="labelOf(column)">
+                        <slot v-if="slotOf(column + '-header')" :name="slotOf(column + '-header')" :column="column" :label="labelOf(column)"></slot>
+                        <slot v-else name="header" :column="column" :label="labelOf(column)">
                             <span class="select-none">{{ labelOf(column) }}</span>
                         </slot>
                     </td>
@@ -20,11 +21,12 @@
                 <tr v-for="(item, i) in items" :key="i" :class="rowClass(i)"
                     @click="$emit('rowSelected', item, $event)">
                     <td v-for="(cell, c) in cells[i]" :key="c"
-                        class="px-3 py-3 text-sm text-gray-500 dark:text-gray-400">
+                        :class="[cellClass(cell.column), 'px-3 py-3 text-sm text-gray-500 dark:text-gray-400']">
+                        <slot v-if="slotOf(cell.column)" :name="slotOf(cell.column)" v-bind="item"></slot>
                         <!-- capped so one long value can't push every other column off screen;
                              what's cut off is on the title, which also carries the full JSON of
                              a value the cell only summarises -->
-                        <div class="max-w-[500px] flex items-center" :title="cell.title">
+                        <div v-else class="max-w-[500px] flex items-center" :title="cell.title">
                             <Icon v-if="cell.icon" class="w-5 h-5 mr-1 shrink-0" :image="cell.icon" />
                             <!-- min-w-0 lets a flex child shrink below its content, which is what
                                  makes truncate take effect at all -->
@@ -68,7 +70,7 @@ import { computed } from "vue"
 import { useFormatters } from "../../use/formatters"
 import { useConfig } from "../../use/config"
 import { mapGet } from "@servicestack/client"
-import { useSchemas, rowSchema } from "./useSchemas"
+import { useSchemas, rowSchema, visibleFromClass } from "./useSchemas"
 
 const { formatValue, Formats } = useFormatters()
 
@@ -80,11 +82,13 @@ const SchemaGrid = {
         schema: { type: Object, default: null },
         selectedColumns: { type: Array, default: null },
         headerTitles: { type: Object, default: null },
+        /** the smallest screen to show a column on, e.g. { cost:'sm' } */
+        visibleFrom: { type: Object, default: null },
         /** present (even returning false) to make rows selectable, as DataGrid does */
         isSelected: { type: Function, default: null },
     },
     emits: ['rowSelected', 'headerSelected'],
-    setup(props) {
+    setup(props, { slots }) {
         const schemas = useSchemas()
         const { config } = useConfig()
         const properties = computed(() => props.schema?.properties ?? {})
@@ -196,11 +200,14 @@ const SchemaGrid = {
 
         return {
             visibleColumns,
+            cellClass: column => visibleFromClass(props.visibleFrom, column),
+            // custom columns use a slot with the name of the column, in any case
+            slotOf: name => Object.keys(slots).find(x => x.toLowerCase() === name.toLowerCase()),
             labelOf: column => props.headerTitles?.[column] ?? propOf(column)?.title ?? column,
 
             // built per row so each cell is resolved once, not once per binding that reads it
             cells: computed(() => props.items.map(item =>
-                visibleColumns.value.map(column => cellOf(item, column)))),
+                visibleColumns.value.map(column => ({ column, ...cellOf(item, column) })))),
 
             rowClass: i => (props.isSelected ? 'cursor-pointer hover:bg-yellow-50 dark:hover:bg-blue-900 ' : '')
                 + (i % 2 === 0 ? 'bg-white dark:bg-black' : 'bg-gray-50 dark:bg-gray-800'),
