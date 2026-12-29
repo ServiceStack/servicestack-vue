@@ -37,15 +37,16 @@
 
 <script lang="ts">
 // @ts-nocheck
-import { ref, computed, shallowRef, onMounted, inject, provide } from "vue"
+import { ref, computed, shallowRef, onMounted, inject, provide, watch } from "vue"
 import { useAuth } from "../../use/auth"
 import { useApiKey } from "../../use/config"
+import { zonedFields } from "../../use/metadata"
 import SchemaInput from "./SchemaInput.vue"
 import ApiKeyDialog from "../ApiKeyDialog.vue"
 import ErrorSummary from "../ErrorSummary.vue"
 import PrimaryButton from "../PrimaryButton.vue"
 import SecondaryButton from "../SecondaryButton.vue"
-import { buildRequest, propsOf, toOp } from "./AutoQuerySchema.vue"
+import { buildRequest, fromLocalData, propsOf, toOp } from "./AutoQuerySchema.vue"
 import { defaultFieldClass, isWideSchemaField } from '../css'
 
 const bytes = n => n < 1024 ? `${n} B`
@@ -197,7 +198,11 @@ const ApiFormSchema = {
         const { canAccess } = useAuth()
         const method = schema.method || 'POST'
 
-        const request = computed(() => buildRequest(schema, data.value, form.value, { client }))
+        // Dates in the caller's value aren't changed to local time
+        const zoned = new Set(zonedFields(data.value))
+        watch(data, x => zonedFields(x).forEach(k => zoned.add(k)), { flush: 'sync' })
+        const apiData = () => fromLocalData(schema, data.value, { ignore: fields.map(f => f.name).filter(x => zoned.has(x.toLowerCase())) })
+        const request = computed(() => buildRequest(schema, apiData(), form.value, { client }))
         const regularSpanClass = computed(() =>
             props.fieldClass
             || defaultFieldClass)
@@ -231,7 +236,7 @@ const ApiFormSchema = {
             error.value = null
             const started = performance.now()
             try {
-                const r = buildRequest(schema, data.value, form.value, { client })
+                const r = buildRequest(schema, apiData(), form.value, { client })
                 emit('execute', { request: r, data: data.value })
                 const res = await fetch(r.url, { method: r.method, headers: r.headers, body: r.payload ?? undefined })
                 const text = await res.text()
@@ -280,6 +285,7 @@ const ApiFormSchema = {
         }
 
         function reset() {
+            zoned.clear()
             data.value = blank()
             error.value = null
             result.value = null

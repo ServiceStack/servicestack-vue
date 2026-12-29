@@ -3,7 +3,7 @@ import type { JsonServiceClient } from '@servicestack/client'
 import { toDate, toCamelCase, chop, map, mapGet, toDateTime, leftPart } from '@servicestack/client'
 import { computed, inject } from 'vue'
 import { Sole } from './config'
-import { scopedExpr, getTypeName, asStrings } from './utils'
+import { fromLocalDateTime, isZonedDate, toLocalDateTime, scopedExpr, getTypeName, asStrings } from './utils'
 
 const metadataPath = "/metadata/app.json"
 
@@ -338,6 +338,38 @@ export function toFormValues(dto:any, metaType?:MetadataType|null) {
     })
     return dto
 }
+
+/** Whether the App saves and returns DateTime values as UTC */
+export const usesUtcDateTimes = () => Sole.metadata.value?.config?.utcDateTimes === true
+
+const dateTimeInputs = (metaType?:MetadataType|null) => createFormLayout(metaType)
+    .filter(x => x.type === 'datetime-local').map(x => x.id.toLowerCase())
+
+/** Change the datetime-local fields of a form's DTO to local time, if they have a timezone */
+export function toLocalDates<T>(dto:T, metaType?:MetadataType|null):T {
+    if (!dto) return dto
+    const obj = dto as any, ids = dateTimeInputs(metaType)
+    Object.keys(obj).filter(k => ids.includes(k.toLowerCase())).forEach(k => obj[k] = toLocalDateTime(obj[k]))
+    return dto
+}
+
+/** Change the datetime-local fields entered in a form to what's sent to the API, see fromLocalDateTime() */
+export function fromLocalDates<T extends FormData|Record<string,any>>(values:T, metaType?:MetadataType|null, opt?:{ orig?:any, ignore?:string[] }):T {
+    const ids = dateTimeInputs(metaType).filter(x => !opt?.ignore?.includes(x))
+    if (!ids.length) return values
+    const utc = usesUtcDateTimes()
+    const convert = (k:string, v:any) => fromLocalDateTime(v, opt?.orig && mapGet(opt.orig, k), utc)
+    if (values instanceof FormData) {
+        Array.from(values.keys()).filter(k => ids.includes(k.toLowerCase())).forEach(k => values.set(k, convert(k, values.get(k))))
+    } else {
+        const obj = values as any
+        Object.keys(obj).filter(k => ids.includes(k.toLowerCase())).forEach(k => obj[k] = convert(k, obj[k]))
+    }
+    return values
+}
+
+/** Names of the fields with a timezone in a DTO, in lower case */
+export const zonedFields = (dto:any) => Object.keys(dto || {}).filter(k => isZonedDate(dto[k])).map(k => k.toLowerCase())
 
 /** Convert HTML Input values to supported DTO values */
 export function formValues(form:HTMLFormElement, props?:MetadataPropertyType[]) {

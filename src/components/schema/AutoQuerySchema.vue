@@ -102,10 +102,11 @@
 import { ref, computed, watch, onMounted, provide, useSlots, getCurrentInstance } from "vue"
 import { useAuth } from "../../use/auth"
 import { Sole } from "../../use/config"
-import { JsonServiceClient, mapGet } from "@servicestack/client"
+import { JsonServiceClient, mapGet, toDate } from "@servicestack/client"
 import SchemaResults, { resolvePath } from "./SchemaResults.vue"
 import SchemaInput from "./SchemaInput.vue"
 import { loadAutoSchema } from "./useSchemas"
+import { fromLocalDateTime, toLocalDateTime } from "../../use/utils"
 import { defaultFieldClass, isWideSchemaField } from '../css'
 
 // Params the grid owns; everything else in the query string is an AutoQuery filter
@@ -138,9 +139,31 @@ function isDirty(value, original, prop) {
     // an untouched complex value is still the row's own reference, caught by === above.
     // Once edited it's a re-keyed copy, which can't be compared cheaply - so treat it as changed
     if (typeof value === 'object' || typeof original === 'object') return true
+    // dates with a timezone can be the same time in different formats
+    if (prop?.format === 'date-time' && /Z$/.test(value)) return new Date(value).getTime() !== toDate(original)?.getTime()
     // a date-time input only shows minutes, so compare what was actually on screen
     if (prop?.format === 'date-time') return String(value).slice(0, 16) !== String(original).slice(0, 16)
     return String(value) !== String(original)
+}
+
+// Fields edited in a datetime-local input, others are given the API's value
+const dateTimeProps = schema => Object.entries(schema?.properties || {})
+    .filter(([,prop]) => prop.format === 'date-time' && !Sole.component(String(prop.ui?.widget || ''))).map(([name]) => name)
+
+/** Change dates that have a timezone to local time, for editing in a form */
+function toLocalData(schema, data) {
+    const to = { ...data }
+    for (const name of dateTimeProps(schema)) if (name in to) to[name] = toLocalDateTime(to[name])
+    return to
+}
+
+/** Change dates entered in a form to what's sent to the API, see fromLocalDateTime() */
+function fromLocalData(schema, data, { original = null, ignore = [] } = {}) {
+    const to = { ...data }
+    for (const name of dateTimeProps(schema)) {
+        if (name in to && !ignore.includes(name)) to[name] = fromLocalDateTime(to[name], original && mapGet(original, name), schema.properties[name].ui?.utc)
+    }
+    return to
 }
 
 /**
@@ -490,7 +513,7 @@ const AutoQuerySchema = {
                 const value = mapGet(row, name)
                 if (value !== undefined && value !== null) data[name] = value
             }
-            form.value = { key, schema, row, data, error: null }
+            form.value = { key, schema, row, data: toLocalData(schema, data), error: null }
             return true
         }
 
@@ -528,7 +551,8 @@ const AutoQuerySchema = {
         }
 
         function submitForm(e) {
-            const { key: operation, schema, data, row } = form.value
+            const { key: operation, schema, row } = form.value
+            const data = fromLocalData(schema, form.value.data, { original: row })
             const formEl = e?.target
             return execute(() => send(schema, data, formEl, { original: row, primaryKey: pk }),
                 response => emit('save', response, { operation, data, row }))
@@ -537,7 +561,7 @@ const AutoQuerySchema = {
         function deleteRow() {
             const row = form.value.row
             // the row carries the primary key the delete API routes on
-            return execute(() => send(Auto.delete, { ...row, ...form.value.data }), () => emit('delete', row))
+            return execute(() => send(Auto.delete, { ...row, ...fromLocalData(form.value.schema, form.value.data, { original: row }) }), () => emit('delete', row))
         }
 
         watch(() => [editKey.value, isNew.value].join('|'), syncForm)
@@ -557,7 +581,7 @@ const AutoQuerySchema = {
 }
 
 export default AutoQuerySchema
-export { ACTIONS, requirementText, subtitle }
+export { ACTIONS, requirementText, subtitle, fromLocalData }
 // reused by schema.html, which renders one API as a form to execute rather than a CRUD UI
 export { SchemaInput, buildRequest, send, propsOf, toOp }
 </script>

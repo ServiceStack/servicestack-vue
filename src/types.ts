@@ -304,6 +304,8 @@ export interface UiInfo {
 }
 export interface ConfigInfo {
     debugMode?: boolean;
+    /** Whether APIs save and return DateTime values as UTC */
+    utcDateTimes?: boolean;
     meta: {
         [index: string]: string;
     };

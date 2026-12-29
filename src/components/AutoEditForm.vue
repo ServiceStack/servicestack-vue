@@ -95,7 +95,7 @@ import type { ApiRequest, ApiResponse, ModalProvider, InputProp } from '@/types'
 import type { AutoEditFormProps, AutoEditFormEmits } from '@/components/types'
 import { computed, getCurrentInstance, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useClient } from '@/use/client'
-import { toFormValues, useMetadata } from '@/use/metadata'
+import { fromLocalDates, toFormValues, toLocalDates, useMetadata } from '@/use/metadata'
 import { form } from './css'
 import { getTypeName, inputValueChanged, transition } from '@/use/utils'
 import { Sole }  from '@/use/config'
@@ -150,9 +150,9 @@ const { typeOf, apiOf, typeProperties, createFormLayout, getPrimaryKey, Crud, cr
 const typeName = computed(() => getTypeName(props.type))
 const metaType = computed(() => typeOf(typeName.value))
 
-const resolveModel = () => typeof props.type == 'string' 
+const resolveModel = () => toLocalDates(typeof props.type == 'string'
     ? createDto(props.type, toFormValues(props.modelValue)) 
-    : (props.type ? new props.type(toFormValues(props.modelValue)) : null)
+    : (props.type ? new props.type(toFormValues(props.modelValue)) : null), metaType.value)
 const model = ref(resolveModel())
 defineExpose({ forceUpdate, props, setModel, formFields, model })
 
@@ -167,7 +167,7 @@ const title = computed(() => props.heading || typeOf(typeName.value)?.descriptio
     (dataModel.value ? `Update ${humanize(dataModel.value)}` : humanize(typeName.value)))
 
 const api = ref<ApiResponse>(new ApiResult<any>())
-let origModel = Object.assign({}, toFormValues(props.modelValue))
+let origModel = toLocalDates(Object.assign({}, toFormValues(props.modelValue)), metaType.value)
 if (Sole.interceptors.has('AutoEditForm.new')) Sole.interceptors.invoke('AutoEditForm.new', { props, model, origModel })
 
 let client = useClient()
@@ -187,7 +187,7 @@ function configure(inputProp:InputProp) {
 async function save(e:Event) {
     let form = e.target as HTMLFormElement
     if (!props.autosave) {
-        emit('save', new model.value.constructor(formValues(form, typeProperties(metaType.value))))
+        emit('save', new model.value.constructor(fromLocalDates(formValues(form, typeProperties(metaType.value)), metaType.value, { orig: props.modelValue })))
         return
     }
 
@@ -254,6 +254,7 @@ async function save(e:Event) {
             }
         }
 
+        fromLocalDates(formData, metaType.value, { orig: props.modelValue })
         const args = reset.length > 0 ? { jsconfig: 'eccn', reset } : { jsconfig: 'eccn' }
         if (!returnsVoid) {
             api.value = await client.apiForm(requestDto, formData, args)
@@ -261,7 +262,7 @@ async function save(e:Event) {
             api.value = await client.apiFormVoid(requestDto, formData, args)
         }
     } else {
-        let fieldValues = formValues(form, typeProperties(metaType.value))
+        let fieldValues = fromLocalDates(formValues(form, typeProperties(metaType.value)), metaType.value, { orig: props.modelValue })
         if (pk && !mapGet(fieldValues,pk.name)) {
             fieldValues[pk.name] = mapGet(props.modelValue, pk.name)
         }

@@ -102,7 +102,7 @@ import { computed, provide, ref, getCurrentInstance, watch, onMounted, onUnmount
 import { ApiResult, HttpMethods, humanize, map, omitEmpty } from '@servicestack/client'
 import { useClient } from '@/use/client'
 import { transition, useUtils } from '@/use/utils'
-import { useMetadata } from '@/use/metadata'
+import { fromLocalDates, useMetadata, zonedFields } from '@/use/metadata'
 import { form, card, slideOver } from './css'
 
 const props = withDefaults(defineProps<AutoFormProps>(), {
@@ -168,6 +168,8 @@ const typeName = computed(() => props.type ? getTypeName(props.type) : props.mod
 const metaType = computed(() => props.metaType ?? typeOf(typeName.value))
 const resolveModel = () => props.modelValue || newDto()
 const model = ref(resolveModel())
+// The model belongs to the caller, so its dates aren't changed to local time
+const zoned = zonedFields(model.value)
 const loading = computed(() => client.loading.value)
 const title = computed(() => props.heading != null ? props.heading : (metaType.value?.description || humanize(typeName.value)))
 
@@ -186,10 +188,11 @@ async function submitForm(form:HTMLFormElement) {
     let method = map(dto?.['getMethod'], fn => typeof fn =='function' ? fn() : null) || 'POST'
     let returnsVoid = map(dto?.['createResponse'], fn => typeof fn == 'function' ? fn() : null) == null
     const jsconfig = props.jsconfig
+    const ignore = [...zoned, ...zonedFields(model.value)]
 
     if (HttpMethods.hasRequestBody(method)) {
         let requestDto = new dto.constructor()
-        let formData = new FormData(form)
+        let formData = fromLocalDates(new FormData(form), metaType.value, { ignore })
         // console.debug('AutoForm.submitForm', requestDto, [...formData.keys()], [...formData.values()])
         if (!returnsVoid) {
             api.value = await client.apiForm(requestDto, formData, { jsconfig })
@@ -198,7 +201,7 @@ async function submitForm(form:HTMLFormElement) {
         }
     } else {
         //let fieldValues = formValues(form, typeProperties(metaType.value))
-        let requestDto = new dto.constructor(omitEmpty(model.value))
+        let requestDto = new dto.constructor(fromLocalDates(omitEmpty(model.value), metaType.value, { ignore }))
         console.debug('AutoForm.submit', requestDto)
         if (!returnsVoid) {
             api.value = await client.api(requestDto, { jsconfig })

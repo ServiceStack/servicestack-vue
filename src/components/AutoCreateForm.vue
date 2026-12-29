@@ -88,7 +88,7 @@
 import type { ApiRequest, ApiResponse, ModalProvider } from '@/types'
 import type { AutoCreateFormProps, AutoCreateFormEmits } from '@/components/types'
 import { useClient } from '@/use/client'
-import { useMetadata } from '@/use/metadata'
+import { fromLocalDates, useMetadata } from '@/use/metadata'
 import { form } from './css'
 import { computed, getCurrentInstance, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { getTypeName, transition } from '@/use/utils'
@@ -167,7 +167,7 @@ if (Sole.interceptors.has('AutoCreateForm.new')) Sole.interceptors.invoke('AutoC
 async function save(e:Event) {
     let form = e.target as HTMLFormElement
     if (!props.autosave) {
-        emit('save', new model.value.constructor(formValues(form, typeProperties(metaType.value))))
+        emit('save', new model.value.constructor(fromLocalDates(formValues(form, typeProperties(metaType.value)), metaType.value)))
         return
     }
 
@@ -176,14 +176,14 @@ async function save(e:Event) {
 
     if (HttpMethods.hasRequestBody(method)) {
         let requestDto = new model.value.constructor()
-        let formData = new FormData(form)
+        let formData = fromLocalDates(new FormData(form), metaType.value)
         if (!returnsVoid) {
             api.value = await client.apiForm(requestDto, formData, { jsconfig: 'eccn' })
         } else {
             api.value = await client.apiFormVoid(requestDto, formData, { jsconfig: 'eccn' })
         }
     } else {
-        let fieldValues = formValues(form, typeProperties(metaType.value))
+        let fieldValues = fromLocalDates(formValues(form, typeProperties(metaType.value)), metaType.value)
         let requestDto = new model.value.constructor(fieldValues)
         if (!returnsVoid) {
             api.value = await client.api(requestDto, { jsconfig: 'eccn' })

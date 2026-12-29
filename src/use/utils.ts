@@ -43,6 +43,33 @@ export function dateTimeInputFormat(value:Date|string|Object) {
     return d.toISOString().substring(0,19) ?? ''
 }
 
+// ServiceStack.Text uses -0000 for dates without a timezone
+export const isZonedDate = (value:any) => typeof value == 'string'
+    && (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(value) || /^\/Date\(-?\d+(\+\d{4}|-(?!0000)\d{4})?\)\/$/.test(value))
+
+/** Convert a date with a timezone to the local time a form edits it in. Other values are returned as they are */
+export function toLocalDateTime(value:any) {
+    if (!isZonedDate(value)) return value
+    const d = toDisplayDate(value)
+    return d == null || isNaN(d.getTime()) ? value : toLocalISOString(d)
+}
+
+/** Convert the local time entered in a form to what's sent to the API, which is only changed to UTC when the date it
+ *  replaces has a timezone or, if there isn't one, when the App uses UTC dates.
+ *  Returns the original date if it wasn't changed, so that saving a form doesn't modify it. */
+export function fromLocalDateTime(value:any, origValue:any, utc?:boolean) {
+    if (!unzonedDate(value)) return value
+    if (origValue == null || origValue === '' ? !utc : !isZonedDate(origValue)) return value
+    const minutes = (x:any) => String(x).substring(0,16)
+    const seconds = /T\d{2}:\d{2}:\d{2}/.test(value) ? 19 : 16
+    if (origValue && minutes(value) === minutes(toLocalDateTime(origValue))
+        && (seconds === 16 || value.substring(0,19) === toLocalDateTime(origValue))) {
+        return origValue.startsWith('/Date(') ? (toDate(origValue) as Date).toISOString() : origValue
+    }
+    const d = new Date(value)
+    return isNaN(d.getTime()) ? value : d.toISOString()
+}
+
 /** Format TimeSpan or Date into required input[type=time] format */
 export function timeInputFormat(s?:string|number|Date|null) { return s == null ? '' : toTime(s) }
 
@@ -67,7 +94,7 @@ export function textInputValue(type:string, value:any) {
 export function inputValueChanged(type:string, newValue:any, origValue:any) {
     if (type !== 'date' && type !== 'datetime-local') return newValue != origValue
     // Compare what the input displays, otherwise saving a form would lose the time of dates that weren't changed
-    const inputValue = (value:any) => `${textInputValue(type, value) ?? ''}`.replace(/(T\d{2}:\d{2}):00$/, '$1')
+    const inputValue = (value:any) => `${textInputValue(type, value) ?? ''}`.replace(/(T\d{2}:\d{2}(:\d{2})?)\.0+$/, '$1').replace(/(T\d{2}:\d{2}):00$/, '$1')
     return inputValue(newValue) !== inputValue(origValue)
 }
 

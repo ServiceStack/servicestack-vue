@@ -7,7 +7,7 @@ import JsonSchemaForm from '../../src/components/schema/JsonSchemaForm.vue'
 import SchemaInput from '../../src/components/schema/SchemaInput.vue'
 import { Formats, useFormatters } from '../../src/use/formatters'
 import { useMetadata } from '../../src/use/metadata'
-import { dateInputFormat, textInputValue } from '../../src/use/utils'
+import { dateInputFormat, textInputValue, toLocalDateTime } from '../../src/use/utils'
 
 const { formatDate, apiValueFmt } = useFormatters() as any
 const text = (html: any) => String(html).replace(/<[^>]+>/g, '')
@@ -72,7 +72,7 @@ for (const [day, at] of [['2026-12-29T18:00:00', '2026-12-29T18:00:00'], ['2026-
         const input = (id: string) => el.querySelector(`input[id=${id}]`) as HTMLInputElement
         await vi.waitFor(() => expect(input('name')).toBeTruthy())
         expect(input('day').value).toBe(textInputValue('date', day))
-        expect(input('at').value).toContain('2026-12-29T18:00')
+        expect(input('at').value).toContain(toLocalDateTime(at) === at ? '2026-12-29T18:00' : toLocalDateTime(at).substring(0, 16))
 
         await type(input('name'), 'Renamed')
         el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
