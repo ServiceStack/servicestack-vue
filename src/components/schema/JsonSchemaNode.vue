@@ -158,7 +158,7 @@
             :maxlength="schema.maxLength" @input="setValue($event.target.value)"
             :aria-invalid="!!error" :aria-describedby="describedBy" :class="[error ? errorClass : inputClass, 'resize-y']"></textarea>
 
-        <input v-else :id="id" :type="inputType" :value="value ?? ''" :disabled="readOnly"
+        <input v-else :id="id" :type="inputType" :value="inputValue(schema.format, value)" :disabled="readOnly"
             :placeholder="schema.examples?.[0] ?? schema.placeholder ?? ''"
             :minlength="schema.minLength" :maxlength="schema.maxLength" :pattern="schema.pattern"
             @input="setValue($event.target.value)" :aria-invalid="!!error" :aria-describedby="describedBy"
@@ -174,7 +174,7 @@ import { computed, ref, watchEffect, inject } from 'vue'
 import { humanize } from '@servicestack/client'
 import {
     CONTEXT, isPlainObject, resolveSchema, typeOf, isNullable, choicesOf, variantsOf,
-    bestVariant, blankFor, widgetOf, fieldError, normalizePath, INPUT_TYPES,
+    bestVariant, blankFor, widgetOf, fieldError, normalizePath, inputValue, INPUT_TYPES,
 } from './jsonSchema'
 
 // ---------------------------------------------------------------------------- styles
@@ -317,6 +317,7 @@ const JsonSchemaNode = {
             nullable: computed(() => isNullable(schema.value)),
             fixed: computed(() => schema.value.const !== undefined),
             step: computed(() => (typeOf(schema.value) === 'integer' ? 1 : (schema.value.multipleOf ?? 'any'))),
+            inputValue,
             inputType: computed(() => INPUT_TYPES[schema.value.format] ?? 'text'),
             describedBy: computed(() => (error.value ? `${id.value}-err` : schema.value.description ? `${id.value}-help` : undefined)),
             panelClass: PANEL_CLASS,

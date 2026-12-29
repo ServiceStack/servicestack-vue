@@ -1,7 +1,7 @@
 import type { FormatInfo, ApiFormat } from '@/types'
 import { fromXsdDuration, indexOfAny, isDate, toDate, dateFmt, enc, lastRightPart, apiValue, timeFmt12, appendQueryString, omit } from "@servicestack/client"
 import { formatBytes, getFileName, getExt, canPreview, extSrc, iconFallbackSrc, iconOnError } from './files'
-import { toAppUrl, htmlTag, linkAttrs, isPrimitive, dateInputFormat, scopedExpr } from './utils'
+import { toAppUrl, htmlTag, linkAttrs, isPrimitive, dateInputFormat, scopedExpr, toDisplayDate } from './utils'
 import { expandEnumFlags } from './metadata'
 
 // Calc TZOffset: (defaultFormats.assumeUtc ? new Date().getTimezoneOffset() * 1000 * 60 : 0)
@@ -183,7 +183,7 @@ function formatDate(d:Date|string|number, attrs?:any) {
     let date = typeof d == 'number'
         ? new Date(d)
         : typeof d == 'string'
-            ? toDate(d)
+            ? toDisplayDate(d)!
             : d
     if (!isDate(date)) {
         console.warn(`${date} is not a Date value`)
@@ -256,7 +256,7 @@ export function apiValueFmt(o:any, format?:FormatInfo|null, attrs?:any) {
     }
     let fmt = (ret != null
         ? isDate(ret)
-            ? formatDate(ret,attrs)
+            ? formatDate(typeof o == 'string' ? o : ret,attrs)
             : typeof ret == 'number' 
                 ? formatNumber(ret,attrs)
                 : encText(ret)
@@ -315,6 +315,13 @@ export function enumFlags(value:number, options:any) {
     return enc(expandEnumFlags(value, options).join(', '))
 }
 
+/** Format dates without a time as the same day in every timezone, unless the format includes the time or a timezone */
+function dateFormatter(intlFn:Intl.DateTimeFormat, format:FormatInfo) {
+    const opt = intlFn.resolvedOptions() as any
+    const dateOnly = !opt.hour && !opt.minute && !opt.second && !opt.timeStyle && !/timeZone/.test(format.options ?? '')
+    return (val:string|Date) => intlFn.format((dateOnly ? toDisplayDate(val) : toDate(val))!)
+}
+
 export function formatter(format:FormatInfo) {
     if (!format) return null
     let { method, options } = format
@@ -328,7 +335,7 @@ export function formatter(format:FormatInfo) {
         try {
             let intlFn = Function(intlExpr)()
             f = method === 'Intl.DateTimeFormat'
-                ? (val:string|Date) => intlFn.format(toDate(val))
+                ? dateFormatter(intlFn, format)
                 : method === 'Intl.NumberFormat'
                     ? (val:string|number) => intlFn.format(Number(val))
                     : method === 'Intl.RelativeTimeFormat'
@@ -362,7 +369,7 @@ export function truncate(str:string, maxLength:number) {
 
 function scrubStr(s:string) {
     return s.substring(0, 6) === '/Date('
-        ? formatDate(toDate(s))
+        ? formatDate(s)
         : s
 }
 function displayObj(val:any) {

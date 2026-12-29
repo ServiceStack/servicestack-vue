@@ -97,7 +97,7 @@ import { computed, getCurrentInstance, onMounted, onUnmounted, provide, ref, wat
 import { useClient } from '@/use/client'
 import { toFormValues, useMetadata } from '@/use/metadata'
 import { form } from './css'
-import { getTypeName, transition } from '@/use/utils'
+import { getTypeName, inputValueChanged, transition } from '@/use/utils'
 import { Sole }  from '@/use/config'
 import { ApiResult, HttpMethods, humanize, map, mapGet } from '@servicestack/client'
 
@@ -229,7 +229,7 @@ async function save(e:Event) {
                     ? exists !== !!origValue
                     : input.type === 'file'
                         ? exists
-                        : newValue != origValue
+                        : inputValueChanged(input.type, newValue, origValue)
                 if (!newValue && !origValue) changed = false
                 if (changed) {
                     if (newValue) {

@@ -65,7 +65,7 @@
 import { computed } from 'vue'
 import { mapGet } from '@servicestack/client'
 import { Sole } from '../../use/config'
-import { scopedExpr } from '../../use/utils'
+import { dateTimeInputFormat, scopedExpr } from '../../use/utils'
 import JsonSchemaForm from './JsonSchemaForm.vue'
 import SchemaLookup from './SchemaLookup.vue'
 
@@ -216,7 +216,7 @@ const SchemaInput = {
                 const v = props.modelValue
                 if (v == null) return ''
                 if (props.prop.type === 'object') return JSON.stringify(v, null, 2)
-                if (props.prop.format === 'date-time') return String(v).slice(0, 16)
+                if (props.prop.format === 'date-time') return dateTimeInputFormat(v).slice(0, 16)
                 return v
             }),
         }

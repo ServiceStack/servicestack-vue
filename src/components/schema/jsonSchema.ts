@@ -9,6 +9,7 @@
  */
 
 import { humanize } from '@servicestack/client'
+import { dateInputFormat, dateTimeInputFormat } from '../../use/utils'
 
 export const CONTEXT = Symbol('JsonSchemaForm')
 
@@ -179,6 +180,11 @@ export const INPUT_TYPES = {
     search: 'search',
     uuid: 'text',
 }
+
+/** Dates are converted to what their input can display, as it's blank for other formats e.g. with a timezone */
+export const inputValue = (format, value) => format === 'date' ? dateInputFormat(value)
+    : format === 'date-time' ? dateTimeInputFormat(value)
+    : value ?? ''
 
 export function widgetOf(schema, value) {
     const forced = schema?.['x-widget']

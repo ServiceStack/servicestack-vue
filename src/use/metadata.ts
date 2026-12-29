@@ -3,7 +3,7 @@ import type { JsonServiceClient } from '@servicestack/client'
 import { toDate, toCamelCase, chop, map, mapGet, toDateTime, leftPart } from '@servicestack/client'
 import { computed, inject } from 'vue'
 import { Sole } from './config'
-import { dateInputFormat, scopedExpr, getTypeName, asStrings } from './utils'
+import { scopedExpr, getTypeName, asStrings } from './utils'
 
 const metadataPath = "/metadata/app.json"
 
@@ -326,10 +326,8 @@ export function toFormValues(dto:any, metaType?:MetadataType|null) {
     if (!dto) return {}
     Object.keys(dto).forEach((key:string) => {
         let value = dto[key]
-        if (typeof value == 'string') {
-            if (value.startsWith('/Date'))
-                dto[key] = dateInputFormat(toDate(value))
-        } else if (value != null && typeof value == 'object') {
+        // Dates are converted by the input that displays them, see textInputValue()
+        if (value != null && typeof value == 'object') {
             // shallow clone
             if (Array.isArray(value)) {
                 dto[key] = Array.from(value)

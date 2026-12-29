@@ -2,21 +2,37 @@ import type { Ref } from "vue"
 import type { JsonServiceClient } from "@servicestack/client"
 import { isRef, nextTick, unref } from "vue"
 import type { ApiRequest, IReturn, TransitionRules } from "@/types"
-import { ApiResult, appendQueryString, enc, lastLeftPart, nameOf, omit, setQueryString, toDate, toTime } from "@servicestack/client"
+import { ApiResult, appendQueryString, enc, lastLeftPart, nameOf, omit, setQueryString, toDate, toLocalISOString, toTime } from "@servicestack/client"
 import { assetsPathResolver } from "./config"
 import { Sole } from "./config"
 
-/** Format Date into required input[type=date] format */
 // Dates without a timezone are displayed as they are. Converting them to UTC would change them, and change them
 // again each time the input is updated
 const unzonedDate = (value:any) => typeof value == 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value)
 
+// A date without a time, or midnight UTC
+const calendarDate = (value:any, date:Date) => typeof value == 'string'
+    && (/^\d{4}-\d{2}-\d{2}([T ]00:00(:00(\.0+)?)?(Z|[+-]00:00))?$/.test(value)
+        || (/^\/Date\(-?\d+([+-]0000)?\)\/$/.test(value) && date.getTime() % 86400000 === 0))
+
+/** Convert a value to the Date to display. Values without a time (e.g. 2026-12-29) or saved as midnight UTC are
+ *  calendar dates, which need to be the same day in every timezone, so they're returned as midnight local time */
+export function toDisplayDate(value:any):Date|null {
+    const d = toDate(value) as Date|null
+    if (d == null || !calendarDate(value, d)) return d
+    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+}
+
+/** Format Date into required input[type=date] format */
 export function dateInputFormat(value:Date|string|Object) {
-    if (value == null || typeof value == 'object') return ''
+    if (value == null) return ''
+    if (value instanceof Date) return isNaN(value.getTime()) ? '' : value.toISOString().substring(0,10)
+    if (typeof value == 'object') return ''
     if (unzonedDate(value)) return (value as string).substring(0,10)
-    const d = toDate(value)
-    if (d == null || d.toString() == 'Invalid Date') return ''
-    return d.toISOString().substring(0,10) ?? ''
+    // Use the same day it's displayed as
+    const d = toDisplayDate(value)
+    if (d == null || isNaN(d.getTime())) return ''
+    return toLocalISOString(d).substring(0,10)
 }
 
 export function dateTimeInputFormat(value:Date|string|Object) {
@@ -46,6 +62,14 @@ export function textInputValue(type:string, value:any) {
     return value
 }
 
+
+/** Check if the value of a Form Input is different to the value it was populated with */
+export function inputValueChanged(type:string, newValue:any, origValue:any) {
+    if (type !== 'date' && type !== 'datetime-local') return newValue != origValue
+    // Compare what the input displays, otherwise saving a form would lose the time of dates that weren't changed
+    const inputValue = (value:any) => `${textInputValue(type, value) ?? ''}`.replace(/(T\d{2}:\d{2}):00$/, '$1')
+    return inputValue(newValue) !== inputValue(origValue)
+}
 
 /** Double set reactive Ref<T> to force triggering updates */
 export function setRef($ref:Ref<any>, value:any) {
