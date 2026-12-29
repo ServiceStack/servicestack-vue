@@ -80,6 +80,7 @@ import type {
     ApiKeyDialogProps,
     ApiKeyDialogEmits,
     AutoQuerySchemaProps,
+    AutoQuerySchemaEmits,
     ApiFormSchemaProps,
     ApiFormSchemaEmits,
     JsonSchemaFormProps,
@@ -266,7 +267,7 @@ export const MarkdownInput = MarkdownInputVue as unknown as DefineComponentWithE
 export const SidebarLayout = SidebarLayoutVue as unknown as DefineComponent<{},SidebarLayoutExpose>
 export const ApiKeyDialog = ApiKeyDialogVue as unknown as DefineComponentWithEmits<ApiKeyDialogProps,ApiKeyDialogEmits>
 
-export const AutoQuerySchema = AutoQuerySchemaVue as unknown as DefineComponent<AutoQuerySchemaProps>
+export const AutoQuerySchema = AutoQuerySchemaVue as unknown as DefineComponentWithEmits<AutoQuerySchemaProps,AutoQuerySchemaEmits>
 export const ApiFormSchema = ApiFormSchemaVue as unknown as DefineComponentWithEmits<ApiFormSchemaProps,ApiFormSchemaEmits>
 export const JsonSchemaForm = JsonSchemaFormVue as unknown as DefineComponentWithEmits<JsonSchemaFormProps,JsonSchemaFormEmits>
 export const JsonView = JsonViewVue as unknown as DefineComponent<JsonViewProps>

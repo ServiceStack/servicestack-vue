@@ -549,6 +549,16 @@ export interface AutoQuerySchemaProps {
   auth?: AuthenticateResponse|null
   client?: any
   take?: number
+  /** the max width of the create and edit dialog */
+  modalSizeClass?: string
+  /** the layout of each field in its forms */
+  fieldClass?: string
+}
+export interface AutoQuerySchemaEmits {
+  /** after a row is created or updated, e.g. to show a message */
+  (e:'save', response:any, info:{ operation:'create'|'update', data:any, row?:any }): void
+  /** after a row is deleted, with the row */
+  (e:'delete', row:any): void
 }
 
 export interface ApiKeyDialogProps {
@@ -566,6 +576,8 @@ export interface ApiFormSchemaProps {
   modelValue?: any
   autoExecute?: boolean
   syncUrl?: boolean
+  /** the layout of each field */
+  fieldClass?: string
 }
 export interface ApiFormSchemaEmits {
   (e:'update:modelValue', value:any): void
@@ -600,6 +612,7 @@ export interface SchemaGridProps {
   schema?: JsonSchema|null
   selectedColumns?: string[]|null
   headerTitles?: Record<string,string>|null
+  visibleFrom?: {[name:string]:Breakpoint|"never"}|null
   isSelected?: ((row:any) => boolean)|null
 }
 export interface SchemaGridEmits {
@@ -630,6 +643,8 @@ export interface SchemaResultsProps {
   take?: number
   prefsKey?: string|null
   columnOrder?: string[]|null
+  visibleFrom?: {[name:string]:Breakpoint|"never"}|null
+  headerTitles?: Record<string,string>|null
   selectable?: boolean
   filterDefinitions?: AutoQueryConvention[]
 }

@@ -1,7 +1,7 @@
 <template>
 <div v-if="!Auto">
     <ErrorSummary v-if="loadError" :status="loadError" />
-    <AutoQuerySchema v-else-if="loadedSchema" :key="loadedKey" v-bind="$props" :schema="loadedSchema">
+    <AutoQuerySchema v-else-if="loadedSchema" :key="loadedKey" v-bind="$props" :schema="loadedSchema" @save="(response, info) => $emit('save', response, info)" @delete="row => $emit('delete', row)">
         <template v-for="name in columnSlots" :key="name" #[name]="row"><slot :name="name" v-bind="row"></slot></template>
     </AutoQuerySchema>
     <Loading v-else>Loading...</Loading>
@@ -339,7 +339,13 @@ const AutoQuerySchema = {
          */
         fieldClass: { type: String, default: null },
     },
-    setup(props) {
+    emits: {
+        /** after a row is created or updated: response, { operation:'create'|'update', data, row } */
+        save: null,
+        /** after a row is deleted, with the row */
+        delete: null,
+    },
+    setup(props, { emit }) {
         const slots = useSlots()
         const columnSlots = Object.keys(slots).filter(x => x !== 'default')
 
@@ -503,32 +509,35 @@ const AutoQuerySchema = {
             else closeForm()
         }
 
-        async function submitForm(e) {
+        // `done` runs after the API succeeds, so an error in it isn't shown as the API failing
+        async function execute(request, done) {
             loading.value = true
+            let response
             try {
-                await send(form.value.schema, form.value.data, e?.target,
-                    { original: form.value.row, primaryKey: pk })
-                closeForm()
-                await results.value?.reload()
+                response = await request()
             } catch (e) {
                 form.value.error = e
+                return
             } finally {
                 loading.value = false
             }
+            closeForm()
+            const reloaded = results.value?.reload()
+            done(response)
+            await reloaded
         }
 
-        async function deleteRow() {
-            loading.value = true
-            try {
-                // the row carries the primary key the delete API routes on
-                await send(Auto.delete, { ...form.value.row, ...form.value.data })
-                closeForm()
-                await results.value?.reload()
-            } catch (e) {
-                form.value.error = e
-            } finally {
-                loading.value = false
-            }
+        function submitForm(e) {
+            const { key: operation, schema, data, row } = form.value
+            const formEl = e?.target
+            return execute(() => send(schema, data, formEl, { original: row, primaryKey: pk }),
+                response => emit('save', response, { operation, data, row }))
+        }
+
+        function deleteRow() {
+            const row = form.value.row
+            // the row carries the primary key the delete API routes on
+            return execute(() => send(Auto.delete, { ...row, ...form.value.data }), () => emit('delete', row))
         }
 
         watch(() => [editKey.value, isNew.value].join('|'), syncForm)

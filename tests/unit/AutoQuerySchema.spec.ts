@@ -24,10 +24,12 @@ const schemas: Record<string, any> = {
 
 let requests: { url: string, method: string, body: any }[] = []
 let autoResponse: () => Response
+let failWith: any = null
 const json = (o: any, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } })
 
 beforeEach(() => {
     requests = []
+    failWith = null
     localStorage.clear()
     history.replaceState(null, '', location.pathname)
     autoResponse = () => json(auto())
@@ -36,6 +38,7 @@ beforeEach(() => {
         if (url.startsWith('/auto/')) return autoResponse()
         if (url.startsWith('/schema/')) return json(schemas[url.slice('/schema/'.length, -'.json'.length)])
         if (url.startsWith('/api/Query')) return json({ total: 1, results: [{ id: 1, name: 'First', stock: 5, notes: 'Private' }] })
+        if (failWith) return json({ responseStatus: failWith }, 400)
         return json({ id: '1' })
     })
 })
@@ -111,6 +114,43 @@ test('does not change the primary key of a row being edited', async () => {
     const input = (name: string) => (el.querySelector(`input[name=${name}]`) ?? document.querySelector(`input[name=${name}]`)) as HTMLInputElement
     await vi.waitFor(() => expect(input('Id')?.readOnly).toBe(true))
     expect(input('Name').readOnly).toBe(false)
+})
+
+test('fires events after rows are saved and deleted', async () => {
+    const saved: any[] = [], deleted: any[] = []
+    const el = mount({ type: 'Item', onSave: (response: any, info: any) => saved.push({ response, ...info }), onDelete: (row: any) => deleted.push(row) })
+    document.body.append(el)  // forms outside the document can't be submitted
+    const field = (name: string) => document.querySelector(`input[name=${name}]`) as HTMLInputElement
+    const click = (text: string) => (Array.from(document.querySelectorAll('button,span')).find(x => x.textContent!.trim() === text) as HTMLElement).click()
+    const openRow = async () => {
+        await vi.waitFor(() => expect(el.querySelector('tbody tr')).not.toBeNull())
+        ;(el.querySelector('tbody tr') as HTMLElement).click()
+        await vi.waitFor(() => expect(field('Name')?.value).toBe('First'))
+    }
+
+    await openRow()
+    const input = field('Name')
+    input.value = 'Renamed'; input.dispatchEvent(new Event('input', { bubbles: true }))
+    failWith = { errorCode: 'Invalid', message: 'Not saved' }
+    click('Submit')
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Not saved'))
+    expect(saved).toEqual([])
+
+    failWith = null
+    click('Submit')
+    await vi.waitFor(() => expect(saved.length).toBe(1))
+    expect(saved[0].response).toEqual({ id: '1' })
+    expect(saved[0].operation).toBe('update')
+    expect(saved[0].data.Name).toBe('Renamed')
+    expect(saved[0].row.name).toBe('First')
+    await vi.waitFor(() => expect(field('Name')).toBeNull())
+
+    await openRow()
+    ;(document.querySelector('#confirmDelete') as HTMLElement).click()
+    await new Promise(r => setTimeout(r, 20))
+    click('Delete')
+    await vi.waitFor(() => expect(deleted.map(x => x.id)).toEqual([1]))
+    expect(saved.length).toBe(1)
 })
 
 test('keeps dates without a timezone as entered', () => {

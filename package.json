@@ -7,7 +7,8 @@
   },
   "private": false,
   "files": [
-    "dist"
+    "dist",
+    "docs"
   ],
   "type": "module",
   "module": "./dist/servicestack-vue.mjs",
@@ -21,7 +22,9 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "run-p type-check build-only build-style && run-p build-minify",
+    "build": "run-p type-check build-only build-style build-docs && run-p build-minify",
+    "docs": "node scripts/docs.mjs",
+    "build-docs": "node scripts/docs.mjs --reference",
     "build-minify": "uglifyjs dist/servicestack-vue.mjs --compress --mangle --webkit -o dist/servicestack-vue.min.mjs",
     "build-style": "postcss src/tailwind.css -o dist/styles.css",
     "build-copy": "npm run build && npm run copy-src && npm run copy-blazor-vue && npm run copy-llms",
