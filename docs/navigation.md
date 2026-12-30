@@ -19,6 +19,10 @@ The Tab's Label can alternatively be overridden with a custom **label** function
 <Tabs :tabs="tabs" :label="tab => `${tab} Tab Label`" />
 ```
 
+**Tabs properties**
+
+Use a different `id` and `param` for each `Tabs` in a page. `ArrowLeft` and `ArrowRight` change tabs from the keyboard.
+
 ## Breadcrumbs
 
 Breadcrumb example:

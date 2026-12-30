@@ -16,10 +16,10 @@
             <MarkupModel :value="model" />
         </div>
     </div>
-    <div v-else class="relative z-10" aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
+    <div v-else ref="dialogRef" class="relative z-10" aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
         <div class="fixed inset-0"></div>
         <div class="fixed inset-0 overflow-hidden">
-            <div @mousedown="close" class="absolute inset-0 overflow-hidden">
+            <div @mousedown="isSameDialog($event) && close()" class="absolute inset-0 overflow-hidden">
                 <div @mousedown.stop="" class="pointer-events-none fixed inset-y-0 right-0 flex pl-10">
                     <div :class="['pointer-events-auto w-screen xl:max-w-3xl md:max-w-xl max-w-lg',transition1]">
                         <div :class="formClass">
@@ -79,11 +79,12 @@ import type { ApiResponse } from '@/types'
 import type { AutoViewFormProps, AutoViewFormEmits } from '@/components/types'
 import { useMetadata, toFormValues, Apis } from '@/use/metadata'
 import { form } from './css'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { transition } from '@/use/utils'
 import { Sole }  from '@/use/config'
 import { useClient } from '@/use/client'
 import { ApiResult, humanize, map, mapGet } from '@servicestack/client'
+import { isSameDialog, useDialog } from '@/use/keyboard'
 
 const props = withDefaults(defineProps<AutoViewFormProps>(), {
     formStyle: "slideOver",
@@ -164,7 +165,6 @@ function close() {
     }
 }
 
-const globalKeyHandler = (e:KeyboardEvent) => { if (e.key === 'Escape') close() }
-onMounted(() => window.addEventListener('keydown', globalKeyHandler))
-onUnmounted(() => window.removeEventListener('keydown', globalKeyHandler))
+const dialogRef = ref<HTMLElement>()
+useDialog(dialogRef, close, show)
 </script>

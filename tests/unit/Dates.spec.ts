@@ -46,6 +46,13 @@ test('schema forms display dates and times', async () => {
     }
 })
 
+test('schema forms edit dates without a time and times', async () => {
+    for (const [format, value, expected] of [['date', '2026-12-29', '2026-12-29'], ['time', 'PT4H5M', '04:05'], ['time', '04:05:00', '04:05'], ['time', 'PT4H5M6S', '04:05:06']]) {
+        const el = await schemaInput({ type: 'string', format }, value)
+        await vi.waitFor(() => expect((el.querySelector(`input[type=${format}]`) as HTMLInputElement).value, value).toBe(expected))
+    }
+})
+
 test('date inputs keep what is typed', () => {
     expect(textInputValue('date', '2026-12-29')).toBe('2026-12-29')
     expect(textInputValue('datetime-local', '2026-12-29T18:30')).toBe('2026-12-29T18:30')

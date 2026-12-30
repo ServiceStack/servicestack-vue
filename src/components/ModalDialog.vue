@@ -1,5 +1,5 @@
 <template>
-<div :id="id" :data-transition-for="id" @mousedown="close" class="relative z-10"
+<div ref="dialogRef" :id="id" :data-transition-for="id" @mousedown="isSameDialog($event) && close()" class="relative z-10"
     :aria-labelledby="`${id}-title`" role="dialog" aria-modal="true">
 
     <div :class="['fixed inset-0 bg-gray-500/75 transition-opacity', transition1]"></div>
@@ -35,9 +35,10 @@
 <script setup lang="ts">
 import type { ModalProvider } from "@/types"
 import type { ModalDialogProps, ModalDialogEmits } from '@/components/types'
-import { onMounted, onUnmounted, watch, ref, provide, useSlots } from "vue"
+import { watch, ref, provide, useSlots } from "vue"
 import { transition } from '@/use/utils'
 import * as css from "./css"
+import { isSameDialog, useDialog } from '@/use/keyboard'
 
 const slots = useSlots()
 
@@ -69,7 +70,9 @@ watch(show, () => {
     if (!show.value) setTimeout(() => emit('done'), 200)
 })
 show.value = true
-const close = () => show.value = false
+const close = () => {
+    if (!props.canClose || props.canClose()) show.value = false
+}
 
 /* ModalLookup */
 const ModalProvider: ModalProvider = {
@@ -92,7 +95,6 @@ async function openModalDone(result:any) {
 }
 
 
-const globalKeyHandler = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-onMounted(() => window.addEventListener('keydown', globalKeyHandler))
-onUnmounted(() => window.removeEventListener('keydown', globalKeyHandler))
+const dialogRef = ref<HTMLElement>()
+useDialog(dialogRef, close, show)
 </script>

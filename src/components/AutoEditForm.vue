@@ -34,10 +34,10 @@
             </div>
         </form>
     </div>
-    <div v-else class="relative z-10" aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
+    <div v-else ref="dialogRef" class="relative z-10" aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
         <div class="fixed inset-0"></div>
         <div class="fixed inset-0 overflow-hidden">
-            <div @mousedown="close" class="absolute inset-0 overflow-hidden">
+            <div @mousedown="isSameDialog($event) && close()" class="absolute inset-0 overflow-hidden">
                 <div @mousedown.stop="" class="pointer-events-none fixed inset-y-0 right-0 flex pl-10">
                     <div :class="['pointer-events-auto w-screen xl:max-w-3xl md:max-w-xl max-w-lg',transition1]">
                         <form :class="formClass" @submit.prevent="save">
@@ -93,13 +93,14 @@
 <script setup lang="ts">
 import type { ApiRequest, ApiResponse, ModalProvider, InputProp } from '@/types'
 import type { AutoEditFormProps, AutoEditFormEmits } from '@/components/types'
-import { computed, getCurrentInstance, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, getCurrentInstance, provide, ref, watch } from 'vue'
 import { useClient } from '@/use/client'
 import { fromLocalDates, toFormValues, toLocalDates, useMetadata } from '@/use/metadata'
 import { form } from './css'
 import { getTypeName, inputValueChanged, transition } from '@/use/utils'
 import { Sole }  from '@/use/config'
 import { ApiResult, HttpMethods, humanize, map, mapGet } from '@servicestack/client'
+import { isSameDialog, useDialog } from '@/use/keyboard'
 
 const props = withDefaults(defineProps<AutoEditFormProps>(), {
     formStyle: "slideOver",
@@ -333,7 +334,6 @@ function close() {
     }
 }
 
-const globalKeyHandler = (e:KeyboardEvent) => { if (e.key === 'Escape') close() }
-onMounted(() => window.addEventListener('keydown', globalKeyHandler))
-onUnmounted(() => window.removeEventListener('keydown', globalKeyHandler))
+const dialogRef = ref<HTMLElement>()
+useDialog(dialogRef, close, show)
 </script>

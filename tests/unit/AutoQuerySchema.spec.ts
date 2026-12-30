@@ -56,6 +56,27 @@ test('loads the schema of a Data Model', async () => {
     expect(el.textContent).toContain('New')
 })
 
+test('links to its results in CSV and JSON', async () => {
+    const writeText = vi.fn()
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    const el = mount({ type: 'Item' }, {}, '/?NameContains=a%26b&orderBy=-Name&skip=25')
+    await vi.waitFor(() => expect(calls('/api/QueryItems').some(x => x.url.includes('orderBy=-Name'))).toBe(true))
+    const csv = new URL(el.querySelector<HTMLAnchorElement>('[title="Download CSV"]')!.href)
+    expect(csv.pathname).toBe('/api/QueryItems')
+    // all matching rows, not only the current page
+    expect(Object.fromEntries(csv.searchParams)).toEqual({ NameContains: 'a&b', orderBy: '-Name', format: 'csv' })
+    el.querySelector<HTMLElement>('[title="Copy API URL"]')!.click()
+    const url = new URL(writeText.mock.calls[0][0])
+    expect(Object.fromEntries(url.searchParams)).toEqual({ NameContains: 'a&b', orderBy: '-Name', skip: '25', take: '25', include: 'total' })
+})
+
+test('can hide the CSV and Copy URL buttons', async () => {
+    const el = mount({ type: 'Item', hide: 'downloadCsv,copyApiUrl' })
+    await vi.waitFor(() => expect(cells(el)).toContain('First'))
+    expect(el.querySelector('[title="Download CSV"]')).toBeNull()
+    expect(el.querySelector('[title="Copy API URL"]')).toBeNull()
+})
+
 test('shows why a schema could not be loaded', async () => {
     autoResponse = () => json({ responseStatus: { errorCode: 'Forbidden', message: 'No access to Item' } }, 403)
     const el = mount({ type: 'Item' })
@@ -146,7 +167,7 @@ test('fires events after rows are saved and deleted', async () => {
     await vi.waitFor(() => expect(field('Name')).toBeNull())
 
     await openRow()
-    ;(document.querySelector('#confirmDelete') as HTMLElement).click()
+    ;(document.querySelector('[id^=confirmDelete]') as HTMLElement).click()
     await new Promise(r => setTimeout(r, 20))
     click('Delete')
     await vi.waitFor(() => expect(deleted.map(x => x.id)).toEqual([1]))
@@ -162,9 +183,32 @@ test('keeps dates without a timezone as entered', () => {
     expect(textInputValue('datetime-local', '')).toBe('')
 })
 
-function mount(props: any, slots: any = {}) {
+function mount(props: any, slots: any = {}, url = '/') {
     const el = document.createElement('div')
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: { render: () => null } }] })
+    const history = createMemoryHistory()
+    history.replace(url)
+    const router = createRouter({ history, routes: [{ path: '/:all(.*)*', component: { render: () => null } }] })
     createApp({ render: () => h(AutoQuerySchema as any, props, slots) }).use(ServiceStackVue).use(router).mount(el)
     return el
 }
+
+test('uses the URL in pages without a router', async () => {
+    history.replaceState({ page: 1 }, '', location.pathname + '?skip=0#top')
+    const el = document.createElement('div')
+    document.body.append(el)
+    const app = createApp({ render: () => h(AutoQuerySchema as any, { type: 'Item' }) }).use(ServiceStackVue)
+    app.mount(el)
+    await vi.waitFor(() => expect(cells(el)).toContain('First'))
+
+    ;(el.querySelector('tbody tr') as HTMLElement).click()
+    await vi.waitFor(() => expect(new URLSearchParams(location.search).get('edit')).toBe('1'))
+    expect(location.hash).toBe('#top')
+    expect(history.state).toEqual({ page: 1 })
+    await vi.waitFor(() => expect(el.querySelector('form')).toBeTruthy())
+
+    history.back()
+    await vi.waitFor(() => expect(location.search).toBe('?skip=0'))
+    await vi.waitFor(() => expect(el.querySelector('form')).toBeFalsy())
+    app.unmount()
+    history.replaceState(null, '', location.pathname)
+})

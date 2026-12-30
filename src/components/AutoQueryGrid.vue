@@ -150,15 +150,15 @@
         :tableClass="tableClass" :theadClass="theadClass" :theadRowClass="theadRowClass" :theadCellClass="theadCellClass" :tbodyClass="tbodyClass"
         :rowClass="getTableRowClass" @row-selected="onRowSelected" :rowStyle="rowStyle"
         :headerTitle="headerTitle" :headerTitles="headerTitles" :visibleFrom="visibleFrom"
-        @header-selected="onHeaderSelected">
+        @header-selected="onHeaderSelected" :sort-of="(column:string) => columns.find((x:Column) => x.name.toLowerCase() === column.toLowerCase())?.settings.sort">
 
         <template #header="{ column, label }">
-            <div v-if="allow('filtering') && canFilter(column)" class="cursor-pointer flex justify-between items-center hover:text-gray-900 dark:hover:text-gray-50">
+            <button v-if="allow('filtering') && canFilter(column)" type="button" aria-haspopup="dialog" style="text-transform:inherit" class="w-full cursor-pointer flex justify-between items-center hover:text-gray-900 dark:hover:text-gray-50">
                 <span class="mr-1 select-none">
                     {{ label }}
                 </span>
                 <SettingsIcons :column="columns.find((x:Column) => x.name.toLowerCase() === column.toLowerCase())" :is-open="showFilters?.column.name === column" />
-            </div>
+            </button>
             <div v-else class="flex justify-between items-center">
                 <span class="mr-1 select-none">{{ label }}</span>
             </div>
@@ -189,6 +189,7 @@ import FilterColumn from './grids/FilterColumn.vue'
 import FilterViews from './grids/FilterViews.vue'
 import QueryPrefs from './grids/QueryPrefs.vue'
 import { useConfig } from '@/use/config'
+import { clickX } from '@/use/keyboard'
 
 //slots: toolbar, toolbarButtons, createForm, editForm
 
@@ -401,7 +402,7 @@ function onHeaderSelected(name:string, e:MouseEvent) {
             showFilters.value = {
                 column,
                 topLeft: {
-                    x: Math.max(Math.floor(e.clientX + filterDialogWidth / 2), minLeft),
+                    x: Math.max(Math.floor(clickX(e) + filterDialogWidth / 2), minLeft),
                     y: tableRect.y + 45,
                 }
             }

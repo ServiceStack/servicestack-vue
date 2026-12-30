@@ -9,16 +9,18 @@
 <div v-else>
     <SchemaResults ref="results" :schema="Auto" :query="query" @update:query="onQuery"
                    :take="take" :selectable="canOpenRow" :prefs-key="prefsKey"
+                   :show-download-csv="show.downloadCsv" :show-copy-api-url="show.copyApiUrl"
                    :column-order="selectedColumns" :visible-from="visibleFrom" :header-titles="headerTitles"
                    @row-selected="rowSelected" @loaded="rows = $event.results">
         <template v-for="name in columnSlots" :key="name" #[name]="row"><slot :name="name" v-bind="row"></slot></template>
         <template #toolbar>
             <PrimaryButton v-if="canCreate" @click="openCreate">{{ Auto.create.ui?.submitLabel || 'New' }}</PrimaryButton>
+            <slot name="toolbarbuttons" :toolbar-button-class="toolbarButtonClass"></slot>
         </template>
     </SchemaResults>
 
-    <ModalDialog v-if="form" id="autoForm" :size-class="modalSizeClass" @done="closeForm">
-        <form @submit.prevent="submitForm($event)">
+    <ModalDialog v-if="form" id="autoForm" :size-class="modalSizeClass" :can-close="canClose" @done="closeForm">
+        <form ref="formEl" @submit.prevent="submitForm($event)">
             <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
                 <h3 class="text-base font-semibold">{{ form.schema.title }}</h3>
                 <p v-if="formSubtitle" class="text-gray-500 dark:text-gray-400 mt-0.5" v-html="formSubtitle"></p>
@@ -35,6 +37,8 @@
             </div>
 
             <div class="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center gap-2">
+                <DiscardChanges v-if="form.discard" @keep="form.discard = false" @discard="closeForm" />
+                <template v-else>
                 <div v-if="form.key === 'update' && canDelete" class="flex items-center">
                     <ConfirmDelete @delete="deleteRow">{{ Auto.delete.ui?.submitLabel || 'Delete' }}</ConfirmDelete>
                 </div>
@@ -43,6 +47,7 @@
                 <PrimaryButton v-if="canSubmit" type="submit" :disabled="loading">
                     {{ form.schema.ui?.submitLabel || 'Submit' }}
                 </PrimaryButton>
+                </template>
             </div>
         </form>
     </ModalDialog>
@@ -77,10 +82,9 @@
  *
  * Dependencies
  *   vue                     3.x
- *   vue-router              REQUIRED at runtime: all state (filters, sort, paging, which row is
- *                           being edited) lives in the query string, read through useRoute() and
- *                           written with useRouter(). The host must app.use(router) - any router
- *                           whose current route matches the page will do, e.g. a catch-all.
+ *   vue-router              optional: all state (filters, sort, paging, which row is being edited)
+ *                           lives in the query string. Apps with app.use(router) use their router,
+ *                           pages without one use the browser's history instead.
  *   @servicestack/vue       ModalDialog, ErrorSummary, ConfirmDelete and the
  *                           Text/Select/Checkbox/Textarea/Tag/File inputs, plus useAuth().
  *                           The host must app.use(ServiceStackVue) so these resolve.
@@ -106,8 +110,10 @@ import { JsonServiceClient, mapGet, toDate } from "@servicestack/client"
 import SchemaResults, { resolvePath } from "./SchemaResults.vue"
 import SchemaInput from "./SchemaInput.vue"
 import { loadAutoSchema } from "./useSchemas"
-import { fromLocalDateTime, toLocalDateTime } from "../../use/utils"
-import { defaultFieldClass, isWideSchemaField } from '../css'
+import { useUrlRouter } from "./urlRouter"
+import { asOptions, fromLocalDateTime, toLocalDateTime } from "../../use/utils"
+import { defaultFieldClass, grid, isWideSchemaField } from '../css'
+import DiscardChanges from './DiscardChanges.vue'
 
 // Params the grid owns; everything else in the query string is an AutoQuery filter
 const RESERVED = ['skip', 'edit', 'new', 'orderBy']
@@ -156,6 +162,14 @@ function toLocalData(schema, data) {
     for (const name of dateTimeProps(schema)) if (name in to) to[name] = toLocalDateTime(to[name])
     return to
 }
+
+/** What's been entered in a form, to check if it's been changed. Inputs can use different values when they're empty */
+function formState(data) {
+    return JSON.stringify(Object.keys(data ?? {}).sort()
+        .filter(k => !isEmpty(data[k]) && data[k] !== false && !(typeof data[k] === 'object' && !Object.keys(data[k]).length))
+        .map(k => [k, typeof data[k] === 'object' ? data[k] : String(data[k])]))
+}
+const hasFiles = form => [...(form?.querySelectorAll('input[type=file]') ?? [])].some((x:any) => x.files?.length)
 
 /** Change dates entered in a form to what's sent to the API, see fromLocalDateTime() */
 function fromLocalData(schema, data, { original = null, ignore = [] } = {}) {
@@ -319,7 +333,7 @@ function slotText(slots) {
 
 const AutoQuerySchema = {
     name: 'AutoQuerySchema',
-    components: { SchemaInput, SchemaResults },
+    components: { DiscardChanges, SchemaInput, SchemaResults },
     props: {
         /** the Data Model to load the AutoQuery Schema of, when not using `schema` */
         type: { type: String, default: null },
@@ -341,6 +355,8 @@ const AutoQuerySchema = {
         client: { type: Object, default: null },
         /** rows per page, until the user picks their own in Query Preferences */
         take: { type: Number, default: 25 },
+        /** toolbar buttons to hide, e.g. "downloadCsv,copyApiUrl" */
+        hide: { type: [String, Array], default: null },
         /**
          * Tailwind size-class override for the edit/create ModalDialog.
          *
@@ -411,11 +427,11 @@ const AutoQuerySchema = {
         // Read the router installed by the host without making vue-router a load-time
         // dependency for consumers that only use the other schema components.
         const globals = getCurrentInstance()?.appContext.config.globalProperties
-        const router = globals?.$router
-        if (!globals?.$route || !router) throw new Error('AutoQuerySchema requires app.use(router)')
         // `$route` is a getter over vue-router's currentRoute ref. Keep the getter access
         // inside a computed so push/back/forward updates remain reactive.
-        const route = computed(() => globals.$route)
+        const { route, push } = globals?.$route && globals.$router
+            ? { route: computed(() => globals.$route), push: to => globals.$router.push(to) }
+            : useUrlRouter()
 
         // identifies a row in the URL, e.g. ?edit=1
         const pk = Auto.primaryKey || 'Id'
@@ -480,7 +496,7 @@ const AutoQuerySchema = {
             for (const k of Object.keys(query)) {
                 if (query[k] == null || query[k] === '') delete query[k]
             }
-            router.push({ query })
+            push({ query })
         }
 
         const openCreate = () => navigate({ new: 1, edit: undefined })
@@ -488,6 +504,14 @@ const AutoQuerySchema = {
         const closeForm = () => {
             if (editKey.value == null && !isNew.value) return  // already closed
             navigate({ edit: undefined, new: undefined })
+        }
+
+        // ask before losing changes when the dialog is closed without using its buttons
+        const formEl = ref(null)
+        function canClose() {
+            if (!form.value || (formState(form.value.data) === form.value.initial && !hasFiles(formEl.value))) return true
+            form.value.discard = true
+            return false
         }
 
         // --- data ----------------------------------------------------------
@@ -513,7 +537,11 @@ const AutoQuerySchema = {
                 const value = mapGet(row, name)
                 if (value !== undefined && value !== null) data[name] = value
             }
-            form.value = { key, schema, row, data: toLocalData(schema, data), error: null }
+            const id = row ? String(mapGet(row, pk)) : null
+            // don't lose what's been entered when the results are refreshed
+            if (form.value?.key === key && form.value.id === id) return true
+            const to = toLocalData(schema, data)
+            form.value = { key, id, schema, row, data: to, initial: formState(to), error: null, discard: false }
             return true
         }
 
@@ -570,7 +598,9 @@ const AutoQuerySchema = {
         onMounted(syncForm)
 
         return {
-            Auto, columnSlots, prefsKey: props.id ? `auto:prefs:${props.id}` : null, results, rows, loading, form, boundFields, formProps,
+            show: asOptions(['downloadCsv', 'copyApiUrl'], props.hide),
+            formEl, canClose, toolbarButtonClass: grid.toolbarButtonClass,
+            Auto, columnSlots: columnSlots.filter(x => x !== 'toolbarbuttons'), prefsKey: props.id ? `auto:prefs:${props.id}` : null, results, rows, loading, form, boundFields, formProps,
             query, onQuery, take: TAKE,
             canCreate, canUpdate, canDelete, canOpenRow, canSubmit,
             formSubtitle: computed(() => subtitle(form.value?.schema)),

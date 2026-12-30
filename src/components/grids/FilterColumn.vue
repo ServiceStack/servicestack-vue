@@ -1,7 +1,7 @@
 <template>
-<div class="fixed z-20 inset-0 overflow-y-auto" @click="done" @vue:mounted="updated">
+<div ref="dialogRef" role="dialog" aria-modal="true" class="fixed z-20 inset-0 overflow-y-auto" @click="done" @vue:mounted="updated">
     <div class="absolute" :style="`top:${topLeft.y}px;left:${topLeft.x}px`" @click.stop="">
-        <div class="absolute top-0 right-0 bg-white dark:bg-black border dark:border-gray-800 rounded normal-case text-sm shadow w-80">
+        <div class="absolute top-0 right-0 bg-white dark:bg-black border border-gray-200 dark:border-gray-800 rounded normal-case text-sm shadow w-80">
             <div class="p-4">
                 <h3 class="text-base font-medium mb-3 dark:text-gray-100">Sort</h3>
                 <div class="flex w-full justify-center">
@@ -40,7 +40,7 @@
                     </div>
                     <div class="flex">
                         <SelectInput id="filterRule" class="w-32 mr-1" v-model="newQuery" :entries="filterEntries" label="" placeholder="" />
-                        <TextInput ref="txtFilter" id="filterValue" class="w-32 mr-1" v-if="filterRule(column.type, newQuery)?.valueType !== 'none'" type="text" v-model="newValue" @keyup.enter="addFilter" label="" placeholder="" />
+                        <TextInput ref="txtFilter" id="filterValue" class="w-32 mr-1" v-if="filterRule(column.type, newQuery)?.valueType !== 'none'" type="text" v-model="newValue" @keydown.enter.prevent="addFilter" label="" placeholder="" />
                         <div class="pt-1">
                             <button type="button" @click="addFilter" 
                                     class="inline-flex items-center p-1 border border-transparent rounded-full shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
@@ -72,11 +72,14 @@ import type { ColumnSettings, Filter } from '@/types'
 import type { FilterColumnProps, FilterColumnEmits } from '@/components/types'
 import type TextInput from '../TextInput.vue'
 import { isString, enumOptions, asKvps, filterRuleValue, typeOf } from '@/use/metadata'
+import { useDialog } from '@/use/keyboard'
 
 const props = defineProps<FilterColumnProps>()
 
 const emit = defineEmits<FilterColumnEmits>()
 
+const dialogRef = ref<HTMLElement>()
+useDialog(dialogRef, done)
 const txtFilter = ref<typeof TextInput>()
 const newQuery = ref('')
 const newValue = ref('')

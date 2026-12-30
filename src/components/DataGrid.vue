@@ -6,24 +6,26 @@
                 <table :class="tableClass">
                     <thead :class="theadClass">
                         <tr :class="theadRowClass">
-                            <td v-for="column in visibleColumns"
+                            <td v-for="column in visibleColumns" role="columnheader" :aria-sort="ariaSort(sortOf?.(column))"
                                 :class="[cellClass(column), theadCellClass, isOpen(column) ? 'text-gray-900 dark:text-gray-50' : 'text-gray-500 dark:text-gray-400']">
 
                                 <div @click="onHeaderSelected($event, column)">
                                     <slot v-if="slots[column+'-header']" :name="column+'-header'" :column="column"></slot>
                                     <slot v-else-if="slotHeader(column)" :name="slotHeader(column)" :column="column"></slot>
                                     <slot v-else-if="slots.header" name="header" :column="column" :label="headerFormat(column)"></slot>
-                                    <div v-else class="flex justify-between items-center">
+                                    <component v-else :is="canSelectHeader ? 'button' : 'div'" :type="canSelectHeader ? 'button' : undefined" style="text-transform:inherit"
+                                         :class="['flex w-full justify-between items-center', canSelectHeader ? 'cursor-pointer' : '']">
                                         <span class="mr-1 select-none">
                                             {{ headerFormat(column) }}
                                         </span>
-                                    </div>
+                                    </component>
                                 </div>
                             </td>
                         </tr>
                     </thead>
                     <tbody :class="tbodyClass">
-                        <tr v-for="(item,i) in items" :class="getTableRowClass(item,i)" :style="getTableRowStyle(item,i)" @click="onRowSelected($event, i, item)">
+                        <tr v-for="(item,i) in items" :class="getTableRowClass(item,i)" :style="getTableRowStyle(item,i)" @click="onRowSelected($event, i, item)"
+                            :tabindex="canSelectRow ? 0 : undefined" @keydown="canSelectRow && rowKeyDown($event)">
                             <td v-for="column in visibleColumns" :class="[cellClass(column), grid.tableCellClass]">
                                 <slot v-if="slots[column]" :name="column" v-bind="item"></slot>
                                 <slot v-else-if="slotColumn(column)" :name="slotColumn(column)" v-bind="item"></slot>
@@ -46,10 +48,11 @@ import type { Breakpoint, FormatInfo, MetadataPropertyType } from '@/types'
 import type { DataGridProps, DataGridEmits } from '@/components/types'
 
 import { grid } from './css'
-import { computed, ref, useSlots, type Slots } from 'vue'
+import { computed, getCurrentInstance, ref, useSlots, type Slots } from 'vue'
 import { humanify, map, uniqueKeys, mapGet } from '@servicestack/client'
 import { typeOf, typeProperties } from '@/use/metadata'
 import { getTypeName } from '@/use/utils'
+import { ariaSort, rowKeyDown } from '@/use/keyboard'
 
 const props = withDefaults(defineProps<DataGridProps>(), {
     id: 'DataGrid',
@@ -139,6 +142,11 @@ const visibleColumns = computed(() => {
         { acc[x.name!.toLowerCase()] = x.format; return acc }, {})
     return ret.filter(x => formatMap[x.toLowerCase()]?.method != 'hidden')
 })
+
+// only use the keyboard for what the parent handles
+const listeners = getCurrentInstance()?.vnode.props
+const canSelectHeader = !!listeners?.onHeaderSelected
+const canSelectRow = !!listeners?.onRowSelected
 
 function onHeaderSelected(e:Event, column:string) {
     emit('headerSelected', column, e)

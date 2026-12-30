@@ -5,7 +5,7 @@
     <div class="relative mt-1">
 
         <input ref="txtInput" :id="`${id}-text`"
-            type="text" role="combobox" aria-controls="options" aria-expanded="false" autocomplete="off" spellcheck="false"
+            type="text" role="combobox" :aria-controls="`${id}-options`" :aria-expanded="expanded" autocomplete="off" spellcheck="false"
             v-model="inputValue"
             :class="cls"
             :placeholder="multiple || !modelValue ? placeholder : ''"
@@ -169,6 +169,8 @@ function keyDown(e:KeyboardEvent) {
     }
     if (e.code == 'Escape') {
         if (expanded.value) {
+            // only close the options, not the dialog it's in
+            e.preventDefault()
             e.stopPropagation()
             expanded.value = false
         }

@@ -38,10 +38,10 @@
             </slot>
         </form>
     </div>
-    <div v-else class="relative z-10" aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
+    <div v-else ref="dialogRef" class="relative z-10" aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
         <div class="fixed inset-0"></div>
         <div class="fixed inset-0 overflow-hidden">
-            <div @mousedown="close" class="absolute inset-0 overflow-hidden">
+            <div @mousedown="isSameDialog($event) && close()" class="absolute inset-0 overflow-hidden">
                 <div @mousedown.stop="" class="pointer-events-none fixed inset-y-0 right-0 flex pl-10">
                     <div :class="['pointer-events-auto w-screen xl:max-w-3xl md:max-w-xl max-w-lg',transition1]">
                         <form ref="elForm" :class="formClass" @submit.prevent="submitForm($event.target as HTMLFormElement)">
@@ -98,12 +98,13 @@
 <script setup lang="ts">
 import type { MetadataType, ApiRequest, ResponseStatus, ModalProvider, InputProp } from '@/types'
 import type { AutoFormProps, AutoFormEmits } from '@/components/types'
-import { computed, provide, ref, getCurrentInstance, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { computed, provide, ref, getCurrentInstance, watch, nextTick } from 'vue'
 import { ApiResult, HttpMethods, humanize, map, omitEmpty } from '@servicestack/client'
 import { useClient } from '@/use/client'
 import { transition, useUtils } from '@/use/utils'
 import { fromLocalDates, useMetadata, zonedFields } from '@/use/metadata'
 import { form, card, slideOver } from './css'
+import { isSameDialog, useDialog } from '@/use/keyboard'
 
 const props = withDefaults(defineProps<AutoFormProps>(), {
     formStyle: "card",
@@ -253,7 +254,6 @@ function close() {
     }
 }
 
-const globalKeyHandler = (e:KeyboardEvent) => { if (e.key === 'Escape') close() }
-onMounted(() => window.addEventListener('keydown', globalKeyHandler))
-onUnmounted(() => window.removeEventListener('keydown', globalKeyHandler))
+const dialogRef = ref<HTMLElement>()
+useDialog(dialogRef, close, show)
 </script>

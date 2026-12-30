@@ -209,6 +209,22 @@ The appearance of DataGrids can use **tableStyles** to change to different
 <DataGrid :items="tracks" :table-style="['uppercaseHeadings', 'fullWidth', 'verticalLines']" />
 ```
 
+## Keyboard
+
+When `@header-selected` and `@row-selected` are handled:
+
+| Key | Action |
+|---|---|
+| `Tab` | Move between headings and rows |
+| `Enter` or `Space` on a heading | Select it |
+| `Enter` on a row | Select it |
+
+Use `sort-of` to tell screen readers how a column is sorted, by returning `ASC` or `DESC`:
+
+```vue
+<DataGrid :items="rows" :sort-of="column => column === sortBy ? 'ASC' : null" />
+```
+
 ## Using App Metadata
 
 By default DataGrid will render values using its default configured formatters, so results with strings, numbers and defaults
@@ -252,7 +268,7 @@ it's used to enhance ServiceStack's built-in UI's and Components like:
 
 - [API Explorer](https://docs.servicestack.net/api-explorer)
  - [Locode](https://docs.servicestack.net/locode/)
- - [Blazor Tailwind Components](https://docs.servicestack.net/templates/blazor-components)
+ - [Blazor Tailwind Components](https://docs.servicestack.net/blazor/)
 
 <!-- API reference, generated from the source by scripts/docs.mjs -->
 
@@ -268,6 +284,7 @@ defineProps<{
   type?: string|InstanceType<any>|Function
   tableStyle?: TableStyleOptions  // default: "stripedRows"
   selectedColumns?: string[]|string
+  sortOf?: (column:string)=>"ASC"|"DESC"|null|undefined  // how each column is sorted, for screen readers
   gridClass?: string
   grid2Class?: string
   grid3Class?: string

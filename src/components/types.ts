@@ -266,6 +266,8 @@ export interface DataGridProps {
     type?: string|InstanceType<any>|Function
     tableStyle?: TableStyleOptions
     selectedColumns?:string[]|string
+    /** how each column is sorted, for screen readers */
+    sortOf?:(column:string)=>"ASC"|"DESC"|null|undefined
     gridClass?: string
     grid2Class?: string
     grid3Class?: string
@@ -342,6 +344,8 @@ export interface ModalDialogProps {
   sizeClass?: string
   closeButtonClass?: string
   configureField?: (field:InputProp) => void
+  /** return false to keep the dialog open, e.g. to confirm discarding changes */
+  canClose?: () => boolean
 }
 export type ModalDialogEmits = EmitsDone
 
@@ -549,6 +553,8 @@ export interface AutoQuerySchemaProps {
   auth?: AuthenticateResponse|null
   client?: any
   take?: number
+  /** toolbar buttons to hide, e.g. "downloadCsv,copyApiUrl" */
+  hide?: string|string[]
   /** the max width of the create and edit dialog */
   modalSizeClass?: string
   /** the layout of each field in its forms */
@@ -614,6 +620,8 @@ export interface SchemaGridProps {
   headerTitles?: Record<string,string>|null
   visibleFrom?: {[name:string]:Breakpoint|"never"}|null
   isSelected?: ((row:any) => boolean)|null
+  /** how each column is sorted, for screen readers */
+  sortOf?: (column:string) => "ASC"|"DESC"|null|undefined
 }
 export interface SchemaGridEmits {
   (e:'rowSelected', row:any, ev?:Event): void
@@ -647,6 +655,10 @@ export interface SchemaResultsProps {
   headerTitles?: Record<string,string>|null
   selectable?: boolean
   filterDefinitions?: AutoQueryConvention[]
+  /** show a link to download all matching rows */
+  showDownloadCsv?: boolean
+  /** show a button to copy the URL of the API request */
+  showCopyApiUrl?: boolean
 }
 export interface SchemaResultsEmits {
   (e:'update:query', query:SchemaQuery): void

@@ -119,6 +119,8 @@ Where they can be used to customize Auto Form's appearance from annotations on C
 <AutoEditForm v-model="booking" formStyle="card" type="UpdateBooking" deleteType="DeleteBooking" />
 ```
 
+UTC dates are edited in the user's local time when [UtcDateTimes](https://docs.servicestack.net/autoquery/crud#utc-dates-in-forms) is enabled.
+
 ## Form Fields
 
 For more advanced customization of a Forms appearance and behavior, `AutoFormFields` can be used to just render the Form's fields (with validation binding) inside a custom Form which can submit the data-bound populated Request DTO to invoke the API, e.g:

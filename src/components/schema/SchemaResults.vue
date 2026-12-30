@@ -62,6 +62,15 @@
         </div>
 
         <span class="flex-1"></span>
+        <a v-if="showDownloadCsv" :href="createApiUrl('csv')" download title="Download CSV" :class="toolbarButtonClass">
+            <svg class="w-5 h-5 mr-1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M28.781 4.405h-10.13V2.018L2 4.588v22.527l16.651 2.868v-3.538h10.13A1.162 1.162 0 0 0 30 25.349V5.5a1.162 1.162 0 0 0-1.219-1.095zm.16 21.126H18.617l-.017-1.889h2.487v-2.2h-2.506l-.012-1.3h2.518v-2.2H18.55l-.012-1.3h2.549v-2.2H18.53v-1.3h2.557v-2.2H18.53v-1.3h2.557v-2.2H18.53v-2h10.411z" fill="#20744a" fill-rule="evenodd" /><path fill="#20744a" d="M22.487 7.439h4.323v2.2h-4.323z" /><path fill="#20744a" d="M22.487 10.94h4.323v2.2h-4.323z" /><path fill="#20744a" d="M22.487 14.441h4.323v2.2h-4.323z" /><path fill="#20744a" d="M22.487 17.942h4.323v2.2h-4.323z" /><path fill="#20744a" d="M22.487 21.443h4.323v2.2h-4.323z" /><path fill="#fff" fill-rule="evenodd" d="M6.347 10.673l2.146-.123l1.349 3.709l1.594-3.862l2.146-.123l-2.606 5.266l2.606 5.279l-2.269-.153l-1.532-4.024l-1.533 3.871l-2.085-.184l2.422-4.663l-2.238-4.993z" /></svg>
+            <span class="text-green-900 dark:text-green-100">Excel</span>
+        </a>
+        <button v-if="showCopyApiUrl" type="button" @click="copyApiUrl" title="Copy API URL" :class="toolbarButtonClass">
+            <svg v-if="copied" class="w-5 h-5 mr-1 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+            <svg v-else class="w-5 h-5 mr-1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none"><path d="M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g></svg>
+            <span class="whitespace-nowrap">Copy URL</span>
+        </button>
         <slot name="toolbar"></slot>
     </div>
 
@@ -69,10 +78,11 @@
 
     <SchemaGrid :items="rows" :schema="rowSchema" :selected-columns="columns" :header-titles="titles" :visible-from="visibleFrom"
                 :is-selected="selectable ? isSelected : undefined"
-                @row-selected="$emit('rowSelected', $event)" @header-selected="onHeaderSelected">
+                @row-selected="$emit('rowSelected', $event)" @header-selected="onHeaderSelected" :sort-of="sortOf">
         <template v-for="name in columnSlots" :key="name" #[name]="row"><slot :name="name" v-bind="row"></slot></template>
         <template #header="{ column, label }">
-            <div class="flex items-center justify-between gap-1"
+            <component :is="canFilter(column) ? 'button' : 'div'" class="flex w-full items-center justify-between gap-1" style="text-transform:inherit"
+                 v-bind="canFilter(column) ? { type:'button', 'aria-haspopup':'dialog' } : {}"
                  :class="canFilter(column) ? 'cursor-pointer hover:text-gray-900 dark:hover:text-gray-50' : ''">
                 <span class="mr-1 select-none">{{ label }}</span>
                 <svg v-if="filterCount(column)" class="size-3.5 text-indigo-600 dark:text-indigo-400"
@@ -96,7 +106,7 @@
                     <path d="M505.5 658.7c3.2 4.4 9.7 4.4 12.9 0l178-246c3.8-5.3 0-12.7-6.5-12.7H643c-10.2 0-19.9
                         4.9-25.9 13.2L512 558.6L406.8 413.2c-6-8.3-15.6-13.2-25.9-13.2H334c-6.5 0-10.3 7.4-6.5 12.7l178 246z"/>
                 </svg>
-            </div>
+            </component>
         </template>
     </SchemaGrid>
 
@@ -151,9 +161,12 @@
 
 import { ref, computed, watch, onMounted } from "vue"
 import { Sole } from "../../use/config"
+import { copyText } from "../../use/utils"
 import { mapGet } from "@servicestack/client"
+import { grid } from "../css"
 import SchemaGrid from "./SchemaGrid.vue"
 import { rowSchema as rowSchemaOf, schemaColumns } from "./useSchemas"
+import { clickX } from "../../use/keyboard"
 
 // $id is the URL to call. ServiceStack's pre-defined routes carry no placeholders, but a
 // hand-written schema may, so {Id} is still filled from the data and kept out of the body.
@@ -187,6 +200,10 @@ const SchemaResults = {
         selectable: { type: Boolean, default: false },
         /** AutoQuery filter conventions. Defaults to the library-wide conventions on Sole */
         filterDefinitions: { type: Array, default: null },
+        /** show a link to download all matching rows */
+        showDownloadCsv: { type: Boolean, default: false },
+        /** show a button to copy the URL of the API request */
+        showCopyApiUrl: { type: Boolean, default: false },
     },
     emits: ['update:query', 'rowSelected', 'loaded'],
     setup(props, { emit, expose, slots }) {
@@ -286,7 +303,7 @@ const SchemaResults = {
             showFilters.value = {
                 column: { name: meta.name, type: meta.type, meta, settings: columnSettings(meta.name) },
                 topLeft: {
-                    x: Math.max(Math.floor(e.clientX + width / 2), tableRect.x + width + 10),
+                    x: Math.max(Math.floor(clickX(e) + width / 2), tableRect.x + width + 10),
                     y: tableRect.y + 45,
                 },
             }
@@ -352,6 +369,32 @@ const SchemaResults = {
 
         // --- data ------------------------------------------------------------
 
+        // The current page in JSON, or all matching rows in CSV
+        function createApiUrl(format) {
+            const query = props.schema?.query
+            if (!query) return ''
+            const qs = new URLSearchParams(filters.value)
+            if (orderBy.value) qs.set('orderBy', orderBy.value)
+            if (format) {
+                qs.set('format', format)
+            } else {
+                qs.set('skip', skip.value)
+                qs.set('take', take.value)
+                if (!qs.has('include')) qs.set('include', 'total')
+                // custom routes return an HTML page to browsers by default
+                if (!query.$id.includes('/api/')) qs.set('format', 'json')
+            }
+            return new URL(resolvePath(query.$id, filters.value) + '?' + qs, location.href).href
+        }
+        const copied = ref(false)
+        function copyApiUrl() {
+            // browsers only allow it on secure pages
+            if (!navigator.clipboard) return
+            copyText(createApiUrl())
+            copied.value = true
+            setTimeout(() => copied.value = false, 3000)
+        }
+
         async function loadRows() {
             if (!props.schema?.query) return
             listError.value = null
@@ -386,7 +429,7 @@ const SchemaResults = {
         expose({ reload: loadRows })
 
         return {
-            rowSchema: modelSchema,
+            rowSchema: modelSchema, createApiUrl, copyApiUrl, copied, toolbarButtonClass: grid.toolbarButtonClass,
             rows, total, skip, take, listError, showFilters, showPrefs, prefs,
             columns, allColumns, columnSlots, titles, conventions, activeFilters,
             canFilter, filterCount, sortOf,

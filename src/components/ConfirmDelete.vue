@@ -1,16 +1,17 @@
 <template>
-  <input id="confirmDelete" type="checkbox" class="focus:ring-indigo-500 h-4 w-4 text-indigo-600 rounded border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:ring-offset-black"
+  <input :id="id" type="checkbox" class="focus:ring-indigo-500 h-4 w-4 text-indigo-600 rounded border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:ring-offset-black"
          v-model="deleteConfirmed" />
-  <label for="confirmDelete" class="ml-2 mr-2 select-none">confirm</label>
+  <label :for="id" class="ml-2 mr-2 select-none">confirm</label>
   <span @click.prevent="onClick" :class="cls" v-bind="$attrs">
     <slot>Delete</slot>
   </span>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, getCurrentInstance, ref } from 'vue'
 import type { ConfirmDeleteProps, ConfirmDeleteEmits } from '@/components/types'
 
+const id = `confirmDelete-${getCurrentInstance()?.uid}`
 let deleteConfirmed = ref<boolean>(false)
 
 const props = defineProps<ConfirmDeleteProps>()

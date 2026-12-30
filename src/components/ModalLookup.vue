@@ -97,15 +97,15 @@
                     @filters-changed="update"
                     tableStyle="fullWidth"
                     :rowClass="getTableRowClass" @row-selected="onRowSelected" 
-                    @header-selected="onHeaderSelected">
+                    @header-selected="onHeaderSelected" :sort-of="(column:string) => columns.find((x:Column) => x.name.toLowerCase() === column.toLowerCase())?.settings.sort">
 
                     <template #header="{ column, label }">
-                        <div v-if="allowFiltering && (!props.canFilter || props.canFilter(column))" class="cursor-pointer flex justify-between items-center hover:text-gray-900 dark:hover:text-gray-50">
+                        <button v-if="allowFiltering && (!props.canFilter || props.canFilter(column))" type="button" aria-haspopup="dialog" style="text-transform:inherit" class="w-full cursor-pointer flex justify-between items-center hover:text-gray-900 dark:hover:text-gray-50">
                             <span class="mr-1 select-none">
                                 {{ label }}
                             </span>
                             <SettingsIcons :column="columns.find((x:Column) => x.name.toLowerCase() === column.toLowerCase())" :is-open="showFilters?.column.name === column" />
-                        </div>
+                        </button>
                         <div v-else class="flex justify-between items-center">
                             <span class="mr-1 select-none">{{ label }}</span>
                         </div>
@@ -284,7 +284,7 @@ function onHeaderSelected(name:string, e:MouseEvent) {
         let column = columns.value.find(x => x.name.toLowerCase() == name.toLowerCase())
         if (column && tableRect) {
             let filterDialogWidth = 318
-            let div = (e.target as HTMLElement)?.tagName === 'DIV' ? e.target as HTMLElement : (e.target as HTMLElement)?.closest('DIV')
+            let div = elTarget?.closest('BUTTON,DIV')
             let rect = div!.getBoundingClientRect()
             let minLeft = filterDialogWidth + 25
             showFilters.value = {

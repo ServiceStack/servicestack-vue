@@ -7,7 +7,7 @@
         <table class="w-full text-sm">
             <thead class="bg-gray-50 dark:bg-gray-800">
                 <tr>
-                    <td v-for="column in visibleColumns" :key="column"
+                    <td v-for="column in visibleColumns" :key="column" role="columnheader" :aria-sort="ariaSort(sortOf?.(column))"
                         :class="[cellClass(column), 'px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-500 dark:text-gray-400']"
                         @click="$emit('headerSelected', column, $event)">
                         <slot v-if="slotOf(column + '-header')" :name="slotOf(column + '-header')" :column="column" :label="labelOf(column)"></slot>
@@ -19,7 +19,8 @@
             </thead>
             <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                 <tr v-for="(item, i) in items" :key="i" :class="rowClass(i)"
-                    @click="$emit('rowSelected', item, $event)">
+                    @click="$emit('rowSelected', item, $event)"
+                    :tabindex="isSelected ? 0 : undefined" @keydown="isSelected && rowKeyDown($event)">
                     <td v-for="(cell, c) in cells[i]" :key="c"
                         :class="[cellClass(cell.column), 'px-3 py-3 text-sm text-gray-500 dark:text-gray-400']">
                         <slot v-if="slotOf(cell.column)" :name="slotOf(cell.column)" v-bind="item"></slot>
@@ -71,6 +72,7 @@ import { useFormatters } from "../../use/formatters"
 import { useConfig } from "../../use/config"
 import { mapGet } from "@servicestack/client"
 import { useSchemas, rowSchema, visibleFromClass } from "./useSchemas"
+import { ariaSort, rowKeyDown } from "../../use/keyboard"
 
 const { formatValue, Formats } = useFormatters()
 
@@ -86,6 +88,8 @@ const SchemaGrid = {
         visibleFrom: { type: Object, default: null },
         /** present (even returning false) to make rows selectable, as DataGrid does */
         isSelected: { type: Function, default: null },
+        /** how each column is sorted, for screen readers */
+        sortOf: { type: Function, default: null },
     },
     emits: ['rowSelected', 'headerSelected'],
     setup(props, { slots }) {
@@ -141,6 +145,7 @@ const SchemaGrid = {
         function formatOf(prop) {
             if (prop?.ui?.format) return prop.ui.format
             if (prop?.format === 'date-time' || prop?.format === 'date') return Formats.date
+            if (prop?.format === 'time') return Formats.time
             return null
         }
 
@@ -198,7 +203,7 @@ const SchemaGrid = {
             }
         }
 
-        return {
+        return { ariaSort, rowKeyDown,
             visibleColumns,
             cellClass: column => visibleFromClass(props.visibleFrom, column),
             // custom columns use a slot with the name of the column, in any case

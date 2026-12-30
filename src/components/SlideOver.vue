@@ -1,8 +1,8 @@
 <template>
-<div :id="id" class="relative z-10" :aria-labelledby="id + '-title'" role="dialog" aria-modal="true">
+<div ref="dialogRef" :id="id" class="relative z-10" :aria-labelledby="id + '-title'" role="dialog" aria-modal="true">
   <div class="fixed inset-0"></div>
   <div class="fixed inset-0 overflow-hidden">
-    <div @mousedown="close" class="absolute inset-0 overflow-hidden">
+    <div @mousedown="isSameDialog($event) && close()" class="absolute inset-0 overflow-hidden">
       <div @mousedown.stop="" class="pointer-events-none fixed inset-y-0 right-0 flex pl-10">
         <div :class="['panel pointer-events-auto w-screen xl:max-w-3xl md:max-w-xl max-w-lg',transition1]">
           <div class="flex h-full flex-col bg-white dark:bg-black shadow-xl">
@@ -46,8 +46,9 @@
 
 <script setup lang="ts">
 import type { SlideOverProps, SlideOverEmits } from '@/components/types'
-import { onMounted, onUnmounted, ref, watch } from "vue"
+import { ref, watch } from "vue"
 import { transition } from '@/use/utils'
+import { isSameDialog, useDialog } from '@/use/keyboard'
 
 const props = withDefaults(defineProps<SlideOverProps>(), {
     id: 'SlideOver',
@@ -69,7 +70,6 @@ watch(show, () => {
 show.value = true
 const close = () => show.value = false
 
-const globalKeyHandler = (e:KeyboardEvent) => { if (e.key === 'Escape') close() }
-onMounted(() => window.addEventListener('keydown', globalKeyHandler))
-onUnmounted(() => window.removeEventListener('keydown', globalKeyHandler))
+const dialogRef = ref<HTMLElement>()
+useDialog(dialogRef, close, show)
 </script>

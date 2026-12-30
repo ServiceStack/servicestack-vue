@@ -65,7 +65,7 @@
 import { computed } from 'vue'
 import { mapGet } from '@servicestack/client'
 import { Sole } from '../../use/config'
-import { dateTimeInputFormat, scopedExpr } from '../../use/utils'
+import { dateTimeInputFormat, timeInputFormat, scopedExpr } from '../../use/utils'
 import JsonSchemaForm from './JsonSchemaForm.vue'
 import SchemaLookup from './SchemaLookup.vue'
 
@@ -206,6 +206,7 @@ const SchemaInput = {
             type: computed(() => {
                 if (props.prop.type === 'integer' || props.prop.type === 'number') return 'number'
                 if (props.prop.format === 'date-time') return 'datetime-local'
+                if (props.prop.format === 'date' || props.prop.format === 'time') return props.prop.format
                 if (props.prop.format === 'email') return 'email'
                 if (props.prop.format === 'uri') return 'url'
                 if (ui.value.widget === 'password') return 'password'
@@ -217,6 +218,8 @@ const SchemaInput = {
                 if (v == null) return ''
                 if (props.prop.type === 'object') return JSON.stringify(v, null, 2)
                 if (props.prop.format === 'date-time') return dateTimeInputFormat(v).slice(0, 16)
+                // APIs return times as durations, e.g. PT4H5M is 04:05
+                if (props.prop.format === 'time') return timeInputFormat(v).replace(/^(\d+:\d+):00$/, '$1')
                 return v
             }),
         }

@@ -35,7 +35,7 @@ When a Data Model has several APIs of the same kind, name the ones to use with `
 <AutoQuerySchema id="MyBookings" apis="QueryMyBookings,CreateBooking,UpdateBooking" />
 ```
 
-Filters, paging and the open form are kept in the page's URL, so it needs Vue Router and only one grid should be used per page.
+Filters, paging and the open form are kept in the page's URL, so only one grid should be used per page. It uses your App's Vue Router if it has one, otherwise the browser's history.
 
 ### Customizing columns
 
@@ -47,6 +47,28 @@ Choose which columns to show and from which screen size, rename them, or render 
     <template #name="{ name }"><b>{{ name }}</b></template>
 </AutoQuerySchema>
 ```
+
+### Toolbar buttons
+
+The **Excel** button downloads all matching rows and **Copy URL** copies the URL of the API request. Hide them with `hide`:
+
+```vue
+<AutoQuerySchema type="Booking" hide="downloadCsv,copyApiUrl" />
+```
+
+Add your own with the `toolbarbuttons` slot:
+
+```vue
+<AutoQuerySchema type="Booking">
+    <template #toolbarbuttons="{ toolbarButtonClass }">
+        <button type="button" @click="archive" :class="toolbarButtonClass">Archive</button>
+    </template>
+</AutoQuerySchema>
+```
+
+### Discarding changes
+
+Closing a form that's been edited with `Escape`, its close button or by clicking outside of it asks the user to confirm. **Cancel** closes it straight away.
 
 ### Responding to changes
 
@@ -122,6 +144,7 @@ defineProps<{
   auth?: AuthenticateResponse|null
   client?: any
   take?: number  // default: 25
+  hide?: string|string[]  // toolbar buttons to hide, e.g. "downloadCsv,copyApiUrl"
   modalSizeClass?: string  // default: 'sm:max-w-3xl 3xl:max-w-6xl sm:w-full'. the max width of the create and edit dialog
   fieldClass?: string  // the layout of each field in its forms
 }>()
@@ -136,7 +159,7 @@ defineEmits<{
 }>()
 ```
 
-Slots: `#{column}="row"` for the cells of a column, `#{column}-header` for its header
+Slots: `#toolbarbuttons="{ toolbarButtonClass }"`, `#{column}="row"` for the cells of a column, `#{column}-header` for its header
 
 ### ApiFormSchema
 
@@ -211,6 +234,8 @@ defineProps<{
   headerTitles?: Record<string,string>|null
   selectable?: boolean  // default: false
   filterDefinitions?: AutoQueryConvention[]
+  showDownloadCsv?: boolean  // default: false. show a link to download all matching rows
+  showCopyApiUrl?: boolean  // default: false. show a button to copy the URL of the API request
 }>()
 ```
 
@@ -236,6 +261,7 @@ defineProps<{
   headerTitles?: Record<string,string>|null
   visibleFrom?: {[name:string]:Breakpoint|"never"}|null
   isSelected?: ((row:any) => boolean)|null
+  sortOf?: (column:string) => "ASC"|"DESC"|null|undefined  // how each column is sorted, for screen readers
 }>()
 ```
 
